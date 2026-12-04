@@ -1,0 +1,358 @@
+<!-- Layover Dessert Cafe — Sales & Expenses Guide (owner dashboard).
+     Standalone, no backend. Enter daily sales for a period, fill in the expense breakdown,
+     and the page totals everything and shows the final balance (sales - expenses).
+     Entries are saved in this browser only (localStorage), so each device keeps its own copy.
+     Same brand colors as index.html / loyalty.html. Not linked from the public link-in-bio
+     page on purpose — it's an internal page; open /dashboard.html directly. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Layover Sales &amp; Expenses Guide</title>
+  <style>
+    :root {
+      --blue: #1e3fae; --blue-dark: #142b78; --ink: #1c2438; --line: #dbe2f2; --muted: #6b7488;
+      --gold: #c9962c; --gold-dark: #8f6a1c; --gold-wash: #fff9ee;
+      --good: #1b7a46; --good-wash: #eaf7ef; --bad: #b3261e; --bad-wash: #fdeeed;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; margin: 0; background: #f4f6fb; color: var(--ink); }
+    .page { max-width: 880px; margin: 0 auto; padding: 24px 16px 60px; }
+
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+    header img { width: 52px; height: 52px; border-radius: 18%; }
+    h1 { font-size: 22px; letter-spacing: .5px; margin: 0; text-transform: uppercase; }
+    .sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px;
+            box-shadow: 0 2px 8px rgba(28,36,56,.05); }
+    .card h2 { font-size: 15px; margin: 0 0 2px; text-transform: uppercase; letter-spacing: .4px; }
+    .card h2 .n { display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center;
+                  border-radius: 50%; background: var(--blue); color: #fff; font-size: 12px; margin-right: 6px; }
+    .hint { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+
+    label { font-size: 12px; font-weight: bold; color: var(--muted); display: block; margin-bottom: 4px; }
+    input { font: inherit; font-size: 15px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
+            width: 100%; background: #fff; color: var(--ink); }
+    input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+    input[type=number] { text-align: right; }
+
+    .period { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+
+    /* Daily sales: two columns of date + amount, like the paper guide. */
+    .days { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+    .day { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; padding: 4px 0;
+           border-bottom: 1px solid #eef1f8; }
+    .day span { font-size: 13.5px; }
+    .day.sun span { color: var(--gold-dark); font-weight: bold; }
+    .day input { padding: 6px 8px; font-size: 14px; }
+    .empty { color: var(--muted); font-size: 13px; grid-column: 1 / -1; padding: 8px 0; }
+
+    .total-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+                 margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--ink); font-weight: bold; }
+    .total-row .amt { font-size: 20px; color: var(--blue-dark); }
+    .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+
+    .exp { padding: 12px 0; border-bottom: 1px solid #eef1f8; }
+    .exp:first-of-type { padding-top: 0; }
+    .exp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .exp-head b { font-size: 14.5px; }
+    .exp-head .val { font-weight: bold; white-space: nowrap; }
+    .exp small { display: block; color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .note { margin-top: 8px; }
+    .note input { font-size: 13px; text-align: left; }
+
+    .summary { border: 2px solid var(--gold); background: var(--gold-wash); }
+    .eq { font-size: 15px; margin: 8px 0; }
+    .balance { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+               padding: 14px; border-radius: 10px; margin-top: 8px; }
+    .balance.good { background: var(--good-wash); color: var(--good); }
+    .balance.bad  { background: var(--bad-wash);  color: var(--bad); }
+    .balance .lbl { font-weight: bold; font-size: 16px; text-transform: uppercase; }
+    .balance .amt { font-size: 28px; font-weight: bold; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+    .kpi { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .kpi .k { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+    .kpi .v { font-size: 17px; font-weight: bold; margin-top: 2px; }
+    .verdict { font-size: 13px; margin-top: 12px; color: var(--ink); }
+
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    button { font: inherit; font-size: 14px; font-weight: bold; padding: 10px 16px; border-radius: 8px; cursor: pointer;
+             border: 1px solid var(--blue); background: var(--blue); color: #fff; }
+    button.ghost { background: #fff; color: var(--blue); }
+    button.danger { background: #fff; color: var(--bad); border-color: var(--bad); }
+    .saved { color: var(--muted); font-size: 12px; margin-top: 10px; }
+
+    @media (max-width: 640px) {
+      .days { grid-template-columns: 1fr; }
+      .period { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; }
+      .actions, .period { display: none; }
+      .card { box-shadow: none; break-inside: avoid; }
+      input { border: none; padding: 0; text-align: right; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <img src="logo.png" alt="Layover Dessert Cafe">
+    <div>
+      <h1>Sales &amp; Expenses Guide</h1>
+      <p class="sub" id="periodLabel">Layover Dessert Cafe &middot; All amounts in pesos</p>
+    </div>
+  </header>
+
+  <!-- 1. DAILY SALES -->
+  <section class="card">
+    <h2><span class="n">1</span>Daily Sales</h2>
+    <p class="hint">Pick the period, enter sales for each date, and they add up automatically.</p>
+    <div class="period">
+      <div><label for="start">Period start</label><input type="date" id="start"></div>
+      <div><label for="end">Period end</label><input type="date" id="end"></div>
+    </div>
+    <div class="days" id="days"></div>
+    <div class="total-row"><span>TOTAL SALES (A): PHP</span><span class="amt" id="totalSales">0.00</span></div>
+    <div class="meta">
+      <span>Days with sales: <b id="daysSold">0</b> of <b id="daysTotal">0</b></span>
+      <span>Average per selling day: <b id="avgDay">0.00</b></span>
+      <span>Best day: <b id="bestDay">-</b></span>
+      <span>Slowest day: <b id="worstDay">-</b></span>
+    </div>
+  </section>
+
+  <!-- 2. EXPENSE BREAKDOWN -->
+  <section class="card">
+    <h2><span class="n">2</span>Expense Breakdown</h2>
+    <p class="hint">Enter what was actually spent during this same period.</p>
+
+    <div class="exp">
+      <div class="exp-head"><b>Fixed expenses</b><span class="val" id="vFixed">PHP 0.00</span></div>
+      <small>Rent + utilities (electricity, water, internet)</small>
+      <div class="fields">
+        <div><label for="rent">Rent</label><input type="number" id="rent" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+        <div><label for="utilities">Utilities</label><input type="number" id="utilities" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+      </div>
+    </div>
+
+    <div class="exp">
+      <div class="exp-head"><b>Salaries</b><span class="val" id="vSalaries">PHP 0.00</span></div>
+      <small>Total salary for all employees for this period</small>
+      <div class="fields">
+        <div><label for="salaries">Total salaries</label><input type="number" id="salaries" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+        <div><label for="staff">No. of employees</label><input type="number" id="staff" min="0" step="1" inputmode="numeric" placeholder="0"></div>
+      </div>
+    </div>
+
+    <div class="exp">
+      <div class="exp-head"><b>Supplies &amp; ingredients</b><span class="val" id="vSupplies">PHP 0.00</span></div>
+      <small>Milk, syrups, cups, lids, pastry ingredients, packaging. Excluding coffee beans.</small>
+      <div class="fields"><div><label for="supplies">Amount</label><input type="number" id="supplies" min="0" step="any" inputmode="decimal" placeholder="0"></div></div>
+    </div>
+
+    <div class="exp">
+      <div class="exp-head"><b>Coffee beans consumed</b><span class="val" id="vBeans">PHP 0.00</span></div>
+      <small>Separate from supplies. Cost of beans actually used, not just bought.</small>
+      <div class="fields"><div><label for="beans">Amount</label><input type="number" id="beans" min="0" step="any" inputmode="decimal" placeholder="0"></div></div>
+    </div>
+
+    <div class="exp" style="border-bottom:none; padding-bottom:0">
+      <div class="exp-head"><b>Daily / other expenses</b><span class="val" id="vOther">PHP 0.00</span></div>
+      <small>Mineral water, ice, condiments, delivery fees, monthly trash fee, repairs, etc.</small>
+      <div class="fields"><div><label for="other">Amount</label><input type="number" id="other" min="0" step="any" inputmode="decimal" placeholder="0"></div></div>
+      <div class="note"><input type="text" id="otherNote" placeholder="What is included? (optional note)"></div>
+    </div>
+
+    <div class="total-row"><span>TOTAL EXPENSES (B): PHP</span><span class="amt" id="totalExp">0.00</span></div>
+  </section>
+
+  <!-- 3. FINAL SUMMARY -->
+  <section class="card summary">
+    <h2><span class="n">3</span>Final Summary</h2>
+    <p class="eq">Total sales (A) &minus; Total expenses (B)<br>
+      <b>PHP <span id="eqA">0.00</span> &minus; PHP <span id="eqB">0.00</span></b></p>
+    <div class="balance good" id="balanceBox">
+      <span class="lbl" id="balanceLbl">= Balance</span>
+      <span class="amt">PHP <span id="balance">0.00</span></span>
+    </div>
+    <p class="hint" style="margin-top:8px">Balance after listed expenses. This is before the owner's own pay, taxes, equipment and any loan payments.</p>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">Profit margin</div><div class="v" id="kMargin">-</div></div>
+      <div class="kpi"><div class="k">Expenses as % of sales</div><div class="v" id="kExpPct">-</div></div>
+      <div class="kpi"><div class="k">Salaries % of sales</div><div class="v" id="kSalPct">-</div></div>
+      <div class="kpi"><div class="k">Ingredients + beans % of sales</div><div class="v" id="kCogsPct">-</div></div>
+      <div class="kpi"><div class="k">Fixed costs % of sales</div><div class="v" id="kFixPct">-</div></div>
+      <div class="kpi"><div class="k">Break-even sales / day</div><div class="v" id="kBreak">-</div></div>
+    </div>
+    <p class="verdict" id="verdict"></p>
+  </section>
+
+  <div class="actions">
+    <button type="button" id="printBtn">Print / Save as PDF</button>
+    <button type="button" class="ghost" id="copyBtn">Copy summary</button>
+    <button type="button" class="danger" id="resetBtn">Start new period</button>
+  </div>
+  <p class="saved" id="saved">Entries save automatically on this device.</p>
+
+</div>
+
+<script>
+(function () {
+  var KEY = 'layoverSalesExpensesGuide';
+  var MAX_DAYS = 62;
+  var EXP_IDS = ['rent', 'utilities', 'salaries', 'staff', 'supplies', 'beans', 'other', 'otherNote'];
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { start: '', end: '', sales: {}, exp: {} };
+
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s === 'object') state = s; } catch (e) {}
+    state.sales = state.sales || {}; state.exp = state.exp || {};
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); $('saved').textContent = 'Saved on this device at ' + new Date().toLocaleTimeString(); }
+    catch (e) { $('saved').textContent = 'Could not save in this browser. Totals still work, but entries will be lost on refresh.'; }
+  }
+  function num(v) { var n = parseFloat(v); return isFinite(n) && n > 0 ? n : 0; }
+  function money(n) { return n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function pct(a, b) { return b > 0 ? (a / b * 100).toFixed(1) + '%' : '-'; }
+
+  // Parse yyyy-mm-dd as a local date (avoids timezone shifting the day).
+  function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function nice(d) { return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + ' (' + d.toLocaleDateString('en-PH', { weekday: 'short' }) + ')'; }
+
+  function dateList() {
+    if (!state.start || !state.end) return [];
+    var a = parse(state.start), b = parse(state.end), out = [];
+    if (isNaN(a) || isNaN(b) || b < a) return [];
+    for (var d = new Date(a); d <= b && out.length < MAX_DAYS; d.setDate(d.getDate() + 1)) out.push(new Date(d));
+    return out;
+  }
+
+  function buildDays() {
+    var box = $('days'), list = dateList();
+    box.innerHTML = '';
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">Choose a start and end date above to list the days.</div>';
+      return;
+    }
+    var half = Math.ceil(list.length / 2);
+    // Column 1 reads top to bottom, then column 2, like the paper guide.
+    var order = [];
+    for (var i = 0; i < half; i++) { order.push(list[i]); if (list[i + half]) order.push(list[i + half]); }
+    order.forEach(function (d) {
+      var k = iso(d), row = document.createElement('div');
+      row.className = 'day' + (d.getDay() === 0 ? ' sun' : '');
+      var span = document.createElement('span'); span.textContent = nice(d);
+      var inp = document.createElement('input');
+      inp.type = 'number'; inp.min = '0'; inp.step = 'any'; inp.inputMode = 'decimal'; inp.placeholder = '0';
+      inp.setAttribute('aria-label', 'Sales for ' + nice(d));
+      if (state.sales[k] !== undefined && state.sales[k] !== '') inp.value = state.sales[k];
+      inp.addEventListener('input', function () { state.sales[k] = inp.value; recalc(); save(); });
+      row.appendChild(span); row.appendChild(inp); box.appendChild(row);
+    });
+  }
+
+  function recalc() {
+    var list = dateList(), total = 0, sold = 0, best = null, worst = null;
+    list.forEach(function (d) {
+      var v = num(state.sales[iso(d)]);
+      total += v;
+      if (v > 0) {
+        sold++;
+        if (!best || v > best.v) best = { d: d, v: v };
+        if (!worst || v < worst.v) worst = { d: d, v: v };
+      }
+    });
+    var e = state.exp, g = function (k) { return num(e[k]); };
+    var fixed = g('rent') + g('utilities'), sal = g('salaries'), sup = g('supplies'), beans = g('beans'), oth = g('other');
+    var totalExp = fixed + sal + sup + beans + oth, bal = total - totalExp;
+
+    $('totalSales').textContent = money(total);
+    $('daysSold').textContent = sold; $('daysTotal').textContent = list.length;
+    $('avgDay').textContent = money(sold ? total / sold : 0);
+    $('bestDay').textContent = best ? nice(best.d) + ' · ' + money(best.v) : '-';
+    $('worstDay').textContent = worst ? nice(worst.d) + ' · ' + money(worst.v) : '-';
+
+    $('vFixed').textContent = 'PHP ' + money(fixed); $('vSalaries').textContent = 'PHP ' + money(sal);
+    $('vSupplies').textContent = 'PHP ' + money(sup); $('vBeans').textContent = 'PHP ' + money(beans);
+    $('vOther').textContent = 'PHP ' + money(oth); $('totalExp').textContent = money(totalExp);
+
+    $('eqA').textContent = money(total); $('eqB').textContent = money(totalExp);
+    $('balance').textContent = (bal < 0 ? '-' : '') + money(Math.abs(bal));
+    $('balanceBox').className = 'balance ' + (bal >= 0 ? 'good' : 'bad');
+    $('balanceLbl').textContent = bal >= 0 ? '= Balance (profit)' : '= Balance (loss)';
+
+    $('kMargin').textContent = pct(bal, total);
+    $('kExpPct').textContent = pct(totalExp, total);
+    $('kSalPct').textContent = pct(sal, total);
+    $('kCogsPct').textContent = pct(sup + beans, total);
+    $('kFixPct').textContent = pct(fixed, total);
+    $('kBreak').textContent = list.length && totalExp > 0 ? 'PHP ' + money(totalExp / list.length) : '-';
+
+    var v = '';
+    if (total > 0 && totalExp > 0) {
+      if (bal < 0) v = 'Operating at a loss for this period. Sales must reach about PHP ' + money(totalExp) + ' just to break even.';
+      else if (bal / total < 0.1) v = 'Thin margin. A small dip in sales or a price rise in supplies would wipe out the profit.';
+      else if (bal / total < 0.25) v = 'Healthy but not yet comfortable. Watch ingredient and salary percentages.';
+      else v = 'Strong margin for this period.';
+    }
+    $('verdict').textContent = v;
+
+    var a = list[0], z = list[list.length - 1];
+    $('periodLabel').textContent = a
+      ? 'Layover Dessert Cafe · ' + a.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + ' – ' + z.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · All amounts in pesos'
+      : 'Layover Dessert Cafe · All amounts in pesos';
+    return { total: total, totalExp: totalExp, bal: bal, fixed: fixed, sal: sal, sup: sup, beans: beans, oth: oth };
+  }
+
+  function defaultPeriod() {
+    var t = new Date(), s = new Date(); s.setDate(t.getDate() - 29);
+    state.start = iso(s); state.end = iso(t);
+    $('start').value = state.start; $('end').value = state.end;
+  }
+
+  load();
+  if (!state.start) { state.start = ''; defaultPeriod(); }
+  $('start').value = state.start; $('end').value = state.end;
+  EXP_IDS.forEach(function (id) {
+    var el = $(id); if (state.exp[id] !== undefined) el.value = state.exp[id];
+    el.addEventListener('input', function () { state.exp[id] = el.value; recalc(); save(); });
+  });
+  function onDates() { state.start = $('start').value; state.end = $('end').value; buildDays(); recalc(); save(); }
+  $('start').addEventListener('change', onDates); $('end').addEventListener('change', onDates);
+
+  $('printBtn').addEventListener('click', function () { window.print(); });
+  $('copyBtn').addEventListener('click', function () {
+    var r = recalc();
+    var text = 'LAYOVER SALES & EXPENSES\n' + $('periodLabel').textContent + '\n\n' +
+      'Total sales (A): PHP ' + money(r.total) + '\n' +
+      'Fixed: ' + money(r.fixed) + ' | Salaries: ' + money(r.sal) + ' | Supplies: ' + money(r.sup) +
+      ' | Beans: ' + money(r.beans) + ' | Other: ' + money(r.oth) + '\n' +
+      'Total expenses (B): PHP ' + money(r.totalExp) + '\n' +
+      'BALANCE: PHP ' + money(r.bal) + ' (' + pct(r.bal, r.total) + ' margin)';
+    var done = function () { $('saved').textContent = 'Summary copied.'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { window.prompt('Copy this summary:', text); });
+    else window.prompt('Copy this summary:', text);
+  });
+  $('resetBtn').addEventListener('click', function () {
+    if (!confirm('Clear all sales and expenses and start a new period?')) return;
+    state = { start: '', end: '', sales: {}, exp: {} };
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    EXP_IDS.forEach(function (id) { $(id).value = ''; });
+    defaultPeriod(); buildDays(); recalc();
+    $('saved').textContent = 'New period started.';
+  });
+
+  buildDays(); recalc();
+})();
+</script>
+</body>
+</html>
