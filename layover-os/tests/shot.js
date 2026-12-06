@@ -1,0 +1,6 @@
+const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path'); const root = path.join(__dirname, '..');
+const srv = http.createServer((q, r) => { let p = path.join(root, q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html' }); r.end(d); } }); });
+(async () => { await new Promise(r => srv.listen(0, r)); const b = await chromium.launch(); const out = process.argv[2];
+ for (const [n, w, h, mods] of [['d', 1280, 900, ['dashboard', 'sales', 'costing', 'pnl']], ['m', 390, 800, ['dashboard', 'sales']]]) { const pg = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }); await pg.goto('http://localhost:' + srv.address().port + '/?today=2026-03-20'); await pg.evaluate(() => { const s = LOS.Store.defaults(); LOS.Demo.load(s, '2026-03-20', 45); LOS.Store.replace(s); });
+  for (const m of mods) { await pg.evaluate(m => LOS.App.go(m), m); await pg.screenshot({ path: out + '/' + n + '_' + m + '.png', fullPage: false }); } }
+ await b.close(); srv.close(); })();
