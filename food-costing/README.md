@@ -4,7 +4,7 @@ An add-on for the existing Layover Club app (`layover-club`) and its Supabase da
 
 | Folder | What it is |
 |---|---|
-| `sql/` | Three database migrations, run in order. They only add things: a private `costing` schema and `public.cost_*` functions. |
+| `sql/` | Four database migrations, run in order. They only add things: a private `costing` schema and `public.cost_*` functions. |
 | `app/` | Files to copy over `layover-club`. Only `js/app.js` and `css/app.css` already exist there; `BASE_COMMIT` is the version they were made from. |
 | `tests/` | `db.sh` runs the calculation and attack tests on a throwaway local database. `browser/` drives the real screens. |
 
