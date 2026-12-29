@@ -1,0 +1,9 @@
+import { createRequire } from 'module'; import fs from 'fs'; const { chromium } = createRequire('/')('playwright');
+export const U = { owner: '00000000-0000-0000-0000-000000000001', manager: '00000000-0000-0000-0000-000000000002', barista: '00000000-0000-0000-0000-000000000003' };
+const SB = `export const createClient=()=>({auth:{getSession:async()=>({data:{session:window.__uid?{}:null}}),onAuthStateChange(){},signOut:async()=>{}},rpc:async(f,a)=>{(window.__calls=window.__calls||[]).push(f);return (await fetch('/rpc/'+f,{method:'POST',headers:{'x-user':window.__uid},body:JSON.stringify(a||{})})).json()}})`;
+export async function open(user, vp = { width: 1280, height: 900 }) { const b = await chromium.launch(), x = await b.newContext({ viewport: vp, acceptDownloads: true }), p = await x.newPage(), errs = []; p.setDefaultTimeout(8000);
+  await p.addInitScript((u) => { window.__uid = u; }, U[user]); p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+  await p.route(/^https:/, (r) => { const u = r.request().url(), js = (body) => r.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
+    if (u.includes('supabase-js')) return js(SB); if (u.includes('tailwind')) return js(`const s=document.createElement('style');s.textContent=${JSON.stringify(fs.readFileSync('tw.css', 'utf8'))};document.head.prepend(s)`);
+    for (const m of ['jspdf-autotable', 'jspdf', 'xlsx']) if (u.includes('/' + m + '@')) return js(fs.readFileSync(m + '.mjs')); return r.abort(); });
+  return { b, p, errs, go: async (h) => { await p.goto('http://localhost:8123/#/' + h); await p.reload(); await p.waitForFunction(() => !document.querySelector('.spinner'), null, { timeout: 15000 }); await p.waitForTimeout(250); } }; }

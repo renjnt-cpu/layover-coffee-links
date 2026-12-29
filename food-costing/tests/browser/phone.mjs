@@ -1,0 +1,3 @@
+import { open } from './lib.mjs'; const { b, p, go } = await open('owner', { width: 390, height: 844 });
+for (const t of ['dashboard','products','channels','setup']) { await go('costing/' + t); const w = await p.evaluate(() => document.documentElement.scrollWidth); console.log(t, 'page width', w, w <= 390 ? 'ok' : 'TOO WIDE'); await p.screenshot({ path: `m-${t}.png` }); }
+await go('costing/products'); await p.click('button:text-is("Classic Burger")'); await p.waitForTimeout(1200); console.log('editor', await p.evaluate(() => document.documentElement.scrollWidth)); await p.screenshot({ path: 'm-edit.png', fullPage: true }); await b.close();

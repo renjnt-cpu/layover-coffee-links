@@ -1,0 +1,26 @@
+// Profit from actual sales, using the cost that was in force on each sale date.
+import { rpc } from '../api.js';
+import { h, table, section, modal, fmtDate, fmtDateTime, toast } from '../ui.js';
+import { pct, peso, r2, kpi, select, btn, exportBar, pager, full } from './shared.js';
+
+export function render(c) {
+  const d = c.d, f = c.f || (c.f = { from: d.today.slice(0, 8) + '01', to: d.today, br: '', cat: '', item: '', by: 'item' }), out = h('div', { class: 'space-y-4' }); let r = null;
+  const BY = { item: 'Product', category: 'Category', branch: 'Branch', channel: 'Channel', day: 'Day' };
+  const rows = () => (f.by === 'day' ? [...r.day].sort((a, b) => a.label.localeCompare(b.label)) : r[f.by]), lab = (x) => (f.by === 'day' ? fmtDate(x.label) : x.label);
+  const draw = () => {
+    const t = r.total[0];
+    out.replaceChildren(...(!t ? [h('div', { class: 'empty' }, 'No sales recorded for these dates. Import a POS sales file from the Import tab.')] : [
+      h('div', { class: 'grid gap-3 grid-cols-2 lg:grid-cols-4' }, kpi('Net sales', peso(t.net_sales), `after ${peso(t.discount)} discounts`), kpi('Gross profit', peso(t.gross_profit), pct(t.gross_margin_pct)), kpi('Platform fees', peso(t.commission)), kpi('Contribution', peso(t.contribution), `${pct(t.contribution_pct)}, or ${peso(t.contribution - t.overhead)} after overhead`)),
+      Number(t.uncosted_net) ? h('div', { class: 'card flex items-center justify-between gap-3 flex-wrap' }, h('span', { class: 'text-sm font-semibold text-amber-800' }, `${peso(t.uncosted_net)} of sales have no product cost and are left out of profit.`), btn('Fill in missing costs', async () => { const n = await rpc('cost_sales_fill'); toast(n ? `${n} sales rows now have a cost.` : 'Nothing to fill. Finish those recipes first.', n ? 'ok' : 'warn'); await go(); })) : null,
+      Number(t.estimated_net) ? h('p', { class: 'text-sm text-amber-800 font-semibold' }, `${peso(t.estimated_net)} of sales are from before costing began. They use the first cost you saved, so treat them as an estimate.`) : null,
+      h('div', { class: 'card space-y-2' }, h('div', { class: 'flex justify-between gap-2 flex-wrap' }, select('Group by', Object.entries(BY).map(([k, v]) => [k, 'By ' + v.toLowerCase()]), f.by, (v) => { f.by = v; draw(); }, { style: 'width:auto' }),
+        exportBar(`sales-profit-${f.from}-${f.to}`, `Sales profitability by ${BY[f.by].toLowerCase()}, ${f.from} to ${f.to}`, () => rows().map((x) => ({ [BY[f.by]]: x.label, Quantity: Number(x.qty), 'Gross sales': r2(x.gross_sales), Discounts: r2(x.discount), 'Net sales': r2(x.net_sales), 'Platform fees': r2(x.commission), 'Product cost': r2(x.cogs), 'Gross profit': r2(x.gross_profit), Contribution: r2(x.contribution), 'Margin %': r2(x.contribution_pct), 'Sales without a cost': r2(x.uncosted_net) })))),
+        pager(rows(), [{ label: BY[f.by], render: lab }, { label: 'Qty', num: true, render: (x) => Number(x.qty).toLocaleString('en-PH') }, { label: 'Net sales', num: true, render: (x) => peso(x.net_sales) }, { label: 'Fees', num: true, render: (x) => peso(x.commission) }, { label: 'Product cost', num: true, render: (x) => peso(x.cogs) }, { label: 'Gross profit', num: true, render: (x) => peso(x.gross_profit) }, { label: 'Contribution', num: true, render: (x) => h('b', { style: Number(x.contribution) < 0 ? 'color:' + d.settings.color_bad : null }, peso(x.contribution)) }, { label: 'Margin', num: true, render: (x) => pct(x.contribution_pct) }]))].filter(Boolean)),
+    r.batches.length ? section('Imported files', h('div', { class: 'card' }, table([{ label: 'Imported', render: (b) => fmtDateTime(b.created_at) }, { label: 'File', render: (b) => b.file_name || '—' }, { label: 'Sales dates', render: (b) => `${fmtDate(b.first_day)} to ${fmtDate(b.last_day)}` }, { label: 'Gross sales', num: true, render: (b) => peso(b.gross) }, { label: '', render: (b) => btn('Remove', async () => {
+      if (await modal({ title: 'Remove this import?', danger: true, submitLabel: 'Remove', body: h('p', {}, `${peso(b.gross)} of sales will be taken out of your reports. The change log keeps a copy.`), onSubmit: async () => { await rpc('cost_sales_remove', { p_batch: b.id }); } })) { toast('Removed.'); await go(); } }) }], r.batches))) : '');
+  };
+  const go = async () => { try { r = await rpc('cost_sales', { p_from: f.from, p_to: f.to, p_branch: f.br || null, p_category: f.cat || null, p_item: f.item || null }); draw(); } catch (e) { out.replaceChildren(h('div', { class: 'card text-red-700' }, e.message)); } };
+  const set = (k) => (v) => { f[k] = v; go(); }, date = (k) => h('input', { class: 'input', type: 'date', value: f[k], onchange: (e) => e.target.value && set(k)(e.target.value) });
+  c.show(h('div', { class: 'card grid gap-2 grid-cols-2 lg:grid-cols-5' }, [['From', date('from')], ['To', date('to')], ['Branch', select('Branch', [['', 'All'], ...d.branches.map((b) => [b.branch_id, b.label])], f.br, set('br'))], ['Category', select('Category', [['', 'All'], ...d.categories.map((x) => [x, x])], f.cat, set('cat'))], ['Product', select('Product', [['', 'All'], ...d.items.filter((i) => i.kind === 'product').map((i) => [i.id, full(i)])], f.item, set('item'))]].map(([l, el]) => h('label', { class: 'block' }, h('span', { class: 'label' }, l), el))), out);
+  go();
+}
