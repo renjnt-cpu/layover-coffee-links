@@ -17,12 +17,19 @@ Open `index.html` (works on GitHub Pages / any static host; no build step).
 - Cash flow is cash-basis (money counts when it moves). Platform sales (Grab/Foodpanda) are receivables until a payout is recorded.
 - Shared expenses split across active branches by share of period sales (or equal), overridable per expense.
 
+## Real data and honesty rules
+- **POS import** (Sales → Import POS file): `.csv`/`.xlsx` with INV, PRODUCT, QTY, PRICE and DATETIME. Orders already loaded for the branch are skipped; any bad row stops the whole import. Customer names and room numbers are never stored.
+- Imported history has no cash record, so it never changes cash on hand, payouts due, or stock before tracking began.
+- Gross/net profit show "not ready" until at least 98% of sales have a recipe cost and expenses are recorded.
+- Grab/Foodpanda fees are estimated from the rate in Settings. Approving a "Delivery Platform Fees" expense for a month replaces that month's estimate.
+- `node tools/build.js out.html [seed.json]` packs everything into one file. **A seed holds private business data: never commit it or a file built with it.**
+
 ## Tests
-- `node tests/engine.test.js` – engine/accounting rules (21 tests)
+- `node tests/engine.test.js` – engine/accounting rules and POS import
 - `node tests/ui.smoke.js` – Playwright smoke test (desktop + mobile)
 
 ## Known limits (important)
-- Data is stored in **this browser only** (localStorage). Download backups (Settings → Backup & data).
+- Data is stored in **this browser only** (IndexedDB, with localStorage as fallback). Download backups (Settings → Backup & data).
 - Roles/permissions/audit are **UI-level**, not backend security. Real authorization, multi-user sync, and tamper-proof audit require a server database (planned phase: Supabase with row-level security).
 - PDF export uses the browser's Print → Save as PDF.
-- Not built yet: bulk CSV import of sales, per-branch product pricing, partial refunds, supplier price lists.
+- Not built yet: per-branch product pricing, partial refunds, supplier price lists.

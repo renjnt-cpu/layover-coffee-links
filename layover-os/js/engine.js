@@ -138,7 +138,7 @@
   // Flat line rows. f = {from,to,branch,product,category,staff,payment,orderType,status,search}
   E.lineRows = function (st, f) {
     f = f || {};
-    var q = (f.search || '').toLowerCase(), rows = [];
+    var q = (f.search || '').toLowerCase(), rows = [], fees = {}; st.payMethods.forEach(function (m) { if (m.feePct) fees[m.id] = +m.feePct; });
     st.orders.forEach(function (o) {
       if (f.from && o.date < f.from) return; if (f.to && o.date > f.to) return;
       if (f.branch && f.branch !== 'all' && o.branchId !== f.branch) return;
@@ -146,6 +146,8 @@
       if (f.orderType && f.orderType !== 'all' && o.orderType !== f.orderType) return;
       if (f.status && f.status !== 'all' && o.status !== f.status) return;
       if (f.payment && f.payment !== 'all' && !(o.payments || []).some(function (p) { return p.method === f.payment; })) return;
+      // estimated delivery-app commission: rate per payment method, spread over the order's lines by value
+      var paid = 0, feeAmt = 0; (o.payments || []).forEach(function (p) { paid += +p.amount; feeAmt += p.amount * (fees[p.method] || 0) / 100; }); var feeRate = paid > 0 ? feeAmt / paid : 0;
       o.lines.forEach(function (l, i) {
         if (f.product && f.product !== 'all' && l.productId !== f.product) return;
         if (f.category && f.category !== 'all' && l.categoryId !== f.category) return;
@@ -153,21 +155,21 @@
         var gross = U.r2(l.qty * l.price), net = U.r2(gross - (l.disc || 0));
         rows.push({ orderId: o.id, no: o.no, idx: i, date: o.date, time: o.time || '', hour: U.hourOf(o.time), branchId: o.branchId, staffId: o.staffId, orderType: o.orderType, status: o.status,
           productId: l.productId, name: l.name, categoryId: l.categoryId, qty: l.qty, price: l.price, gross: gross, disc: U.r2(l.disc || 0), net: net,
-          cogs: U.r2(l.qty * (l.cogsUnit || 0)), noCost: !l.versionId, payments: o.payments || [] });
+          cogs: U.r2(l.qty * (l.cogsUnit || 0)), noCost: !l.versionId, fee: net * feeRate, payments: o.payments || [] });
       });
     });
     return rows;
   };
   E.salesTotals = function (rows) {
-    var t = { gross: 0, disc: 0, net: 0, cogs: 0, items: 0, orders: 0, voidCount: 0, voidAmt: 0, refundCount: 0, refundAmt: 0, noCostLines: 0 }, seen = {}, vs = {}, rs = {};
+    var t = { gross: 0, disc: 0, net: 0, cogs: 0, items: 0, orders: 0, voidCount: 0, voidAmt: 0, refundCount: 0, refundAmt: 0, noCostLines: 0, costedNet: 0 }, seen = {}, vs = {}, rs = {};
     rows.forEach(function (r) {
       if (r.status === 'completed') {
-        t.gross += r.gross; t.disc += r.disc; t.net += r.net; t.cogs += r.cogs; t.items += r.qty; seen[r.orderId] = 1; if (r.noCost) t.noCostLines++;
+        t.gross += r.gross; t.disc += r.disc; t.net += r.net; t.cogs += r.cogs; t.items += r.qty; seen[r.orderId] = 1; if (r.noCost) t.noCostLines++; else t.costedNet += r.net;
       } else if (r.status === 'void') { vs[r.orderId] = 1; t.voidAmt += r.net; }
       else if (r.status === 'refunded') { rs[r.orderId] = 1; t.refundAmt += r.net; }
     });
     t.orders = Object.keys(seen).length; t.voidCount = Object.keys(vs).length; t.refundCount = Object.keys(rs).length;
-    ['gross', 'disc', 'net', 'cogs', 'voidAmt', 'refundAmt'].forEach(function (k) { t[k] = U.r2(t[k]); });
+    ['gross', 'disc', 'net', 'cogs', 'costedNet', 'voidAmt', 'refundAmt'].forEach(function (k) { t[k] = U.r2(t[k]); });
     t.gp = U.r2(t.net - t.cogs); t.avgTicket = t.orders ? U.r2(t.net / t.orders) : 0; t.gpPct = t.net ? t.gp / t.net * 100 : null;
     return t;
   };
@@ -176,8 +178,8 @@
     var m = {};
     rows.forEach(function (r) {
       if (r.status !== 'completed') return;
-      var k = keyFn(r), g = m[k] || (m[k] = { key: k, label: labelFn ? labelFn(k) : k, net: 0, gross: 0, disc: 0, cogs: 0, qty: 0, orders: {} });
-      g.net += r.net; g.gross += r.gross; g.disc += r.disc; g.cogs += r.cogs; g.qty += r.qty; g.orders[r.orderId] = 1;
+      var k = keyFn(r), g = m[k] || (m[k] = { key: k, label: labelFn ? labelFn(k) : k, net: 0, gross: 0, disc: 0, cogs: 0, qty: 0, costedNet: 0, orders: {} });
+      g.net += r.net; g.gross += r.gross; g.disc += r.disc; g.cogs += r.cogs; g.qty += r.qty; if (!r.noCost) g.costedNet += r.net; g.orders[r.orderId] = 1;
     });
     return Object.keys(m).map(function (k) {
       var g = m[k]; g.orderCount = Object.keys(g.orders).length; delete g.orders;
@@ -188,10 +190,10 @@
   // Payment grouping is by payment amounts (split-safe). When not filtered by payment, sums to net sales.
   E.groupPayments = function (st, f) {
     var m = {}, g = Object.assign({}, f, { payment: null });
-    var seen = {};
+    var seen = {}, byId = {}; st.orders.forEach(function (o) { byId[o.id] = o; });
     E.lineRows(st, g).forEach(function (r) {
       if (r.status !== 'completed' || seen[r.orderId]) return; seen[r.orderId] = 1;
-      var o = st.orders.find(function (x) { return x.id === r.orderId; });
+      var o = byId[r.orderId];
       (o.payments || []).forEach(function (p) { if (f && f.payment && f.payment !== 'all' && p.method !== f.payment) return; var x = m[p.method] || (m[p.method] = { key: p.method, amount: 0, count: 0 }); x.amount += +p.amount; x.count++; });
     });
     return Object.keys(m).map(function (k) { m[k].amount = U.r2(m[k].amount); m[k].label = E.nameOf(st.payMethods, k); return m[k]; }).sort(function (a, b) { return b.amount - a.amount; });
@@ -271,8 +273,11 @@
   // ================= Inventory =================
   // theoretical usage per (date,branch,material) from completed sales x recipe snapshot (incl. recipe waste allowance)
   E.usageEvents = function (st, f) {
-    f = f || {}; var ev = [];
+    f = f || {}; var ev = [], start = {};
+    // imported POS history only uses up stock from the day stock tracking began in that branch
+    st.stockEvents.concat(st.purchases).forEach(function (x) { if (!start[x.branchId] || x.date < start[x.branchId]) start[x.branchId] = x.date; });
     st.orders.forEach(function (o) {
+      if (o.imported && !(start[o.branchId] && o.date >= start[o.branchId])) return;
       if (o.status === 'void') return; // refunded food was still made
       if (f.branch && f.branch !== 'all' && o.branchId !== f.branch) return; if (f.to && o.date > f.to) return;
       o.lines.forEach(function (l) {
@@ -355,7 +360,7 @@
     st.orders.forEach(function (o) {
       if (o.status === 'void') return;
       (o.payments || []).forEach(function (p) {
-        var m = pm[p.method]; if (!m || m.delayed) return;
+        var m = pm[p.method]; if (!m || m.delayed || !m.account || o.imported) return; // imported POS history has no cash record
         push({ date: o.date, branchId: o.branchId, account: m.account, dir: 'in', amount: +p.amount, activity: 'operating', cat: 'Sales (' + m.name + ')', desc: 'Order ' + o.no, ref: o.id, refType: 'order' });
         if (o.status === 'refunded') push({ date: o.refundDate || o.date, branchId: o.branchId, account: m.account, dir: 'out', amount: +p.amount, activity: 'operating', cat: 'Refund', desc: 'Refund ' + o.no, ref: o.id, refType: 'refund' });
       });
@@ -401,9 +406,9 @@
   };
   E.receivables = function (st, to, branch) { // delayed-settlement platform sales not yet settled
     var pm = {}; st.payMethods.forEach(function (p) { pm[p.id] = p; }); var t = 0;
-    st.orders.forEach(function (o) { if (o.status !== 'completed' || o.date > to) return; if (branch && branch !== 'all' && o.branchId !== branch) return; (o.payments || []).forEach(function (p) { if (pm[p.method] && pm[p.method].delayed) t += +p.amount; }); });
+    st.orders.forEach(function (o) { if (o.status !== 'completed' || o.imported || o.date > to) return; if (branch && branch !== 'all' && o.branchId !== branch) return; (o.payments || []).forEach(function (p) { if (pm[p.method] && pm[p.method].delayed) t += +p.amount; }); });
     st.cashTx.forEach(function (c) { if (c.typeId === 'settlement' && c.date <= to && (!branch || branch === 'all' || c.branchId === branch)) t -= c.amount; });
-    return U.r2(t);
+    return U.r2(Math.max(0, t));
   };
 
   // EOD expected cash for a branch/day
@@ -419,7 +424,7 @@
     var from = U.addDays(today, -14) > first ? U.addDays(today, -14) : first;
     E.activeBranchIds(st).forEach(function (b) {
       U.eachDay(from, U.addDays(today, -1)).forEach(function (d) {
-        if (st.orders.some(function (o) { return o.branchId === b && o.date === d && o.status !== 'void'; }) && !st.eod.some(function (e) { return e.branchId === b && e.date === d && e.status === 'closed'; })) out.push({ branchId: b, date: d });
+        if (st.orders.some(function (o) { return !o.imported && o.branchId === b && o.date === d && o.status !== 'void'; }) && !st.eod.some(function (e) { return e.branchId === b && e.date === d && e.status === 'closed'; })) out.push({ branchId: b, date: d });
       });
     });
     return out;
@@ -441,9 +446,28 @@
   // ================= P&L =================
   E.pnl = function (st, f) {
     var rows = E.lineRows(st, f), t = E.salesTotals(rows), ox = E.opexSummary(st, f), loss = E.lossValue(st, { from: f.from, to: f.to, branch: f.branch });
-    var cogsTotal = U.r2(t.cogs + loss.total), gp = U.r2(t.net - cogsTotal), net = U.r2(gp - ox.total);
+    var cogsTotal = U.r2(t.cogs + loss.total), gp = U.r2(t.net - cogsTotal), fee = E.platformFees(st, rows), net = U.r2(gp - fee - ox.total);
     return { gross: t.gross, discounts: t.disc, net: t.net, refunds: t.refundAmt, cogsRecipe: t.cogs, losses: loss, cogs: cogsTotal, grossProfit: gp, grossPct: t.net ? gp / t.net * 100 : null,
-      opex: ox.total, opexByCat: ox.byCat, netProfit: net, netPct: t.net ? net / t.net * 100 : null, orders: t.orders, items: t.items, avgTicket: t.avgTicket, totals: t };
+      platformFees: fee, opex: ox.total, opexByCat: ox.byCat, netProfit: net, netPct: t.net ? net / t.net * 100 : null, orders: t.orders, items: t.items, avgTicket: t.avgTicket, totals: t };
+  };
+  // Estimated Grab/Foodpanda commission. Once a real "Delivery Platform Fees" expense is approved for a month, that month's estimate is dropped so nothing is counted twice.
+  E.platformFees = function (st, rows) {
+    var actual = {}; st.expenses.forEach(function (e) { if (e.categoryId === 'ec_delivery' && e.approval === 'approved') actual[e.date.slice(0, 7)] = 1; });
+    return U.r2(U.sum(rows, function (r) { return r.status === 'completed' && !actual[r.date.slice(0, 7)] ? r.fee : 0; }));
+  };
+  // What is still missing before profit can be trusted. Nothing is guessed: the dashboard shows these gaps instead of a flattering profit.
+  E.readiness = function (st, f) {
+    var t = E.salesTotals(E.lineRows(st, f)), r = { costedPct: t.net ? t.costedNet / t.net * 100 : 0, costedNet: t.costedNet, costedCogs: t.cogs, costedGp: U.r2(t.costedNet - t.cogs), hasOpex: E.opexSummary(st, f).total > 0 };
+    r.cogsReady = !t.net || r.costedPct >= 98; r.profitReady = r.cogsReady && (r.hasOpex || !t.net); return r;
+  };
+  E.lastSale = function (st) { return st.orders.reduce(function (a, o) { return o.status === 'completed' && o.date > a ? o.date : a; }, ''); };
+  // Sales less estimated app fees less PLANNED OPEX (monthly budget, by day) = what is left to pay for ingredients and profit.
+  E.room = function (st, f) {
+    var last = E.lastSale(st), rows = E.lineRows(st, f), t = E.salesTotals(rows); if (!last || !t.net) return null;
+    var from = f.from || rows.reduce(function (a, r) { return r.date < a ? r.date : a; }, rows[0].date), to = f.to && f.to < last ? f.to : last, plan = 0, miss = 0;
+    U.eachDay(from, to).forEach(function (d) { var b = st.budgets.filter(function (x) { return x.month === d.slice(0, 7) && (!f.branch || f.branch === 'all' || x.branchId === f.branch); }); if (!b.length) { miss++; return; } plan += U.sum(b, function (x) { return U.sum(Object.keys(x.cats || {}), function (c) { return +x.cats[c] || 0; }); }) / U.daysInMonth(d); });
+    if (miss || !plan) return null;
+    var fee = E.platformFees(st, rows), left = U.r2(t.net - fee - plan); return { net: t.net, fees: fee, opex: U.r2(plan), left: left, pct: left / t.net * 100, from: from, to: to };
   };
   E.pnlByBranch = function (st, f) {
     var res = {}; E.activeBranchIds(st).forEach(function (b) { res[b] = E.pnl(st, Object.assign({}, f, { branch: b })); });
@@ -467,11 +491,12 @@
   E.productPerformance = function (st, f) {
     var rows = E.lineRows(st, f), g = E.groupSales(rows, function (r) { return r.productId; }, function (k) { return (E.prod(st, k) || {}).name || k; });
     var tot = U.sum(g, function (x) { return x.net; }), totQ = U.sum(g, function (x) { return x.qty; });
-    var avgQ = g.length ? totQ / g.length : 0, avgGpU = totQ ? U.sum(g, function (x) { return x.gp; }) / totQ : 0;
+    var costed = g.filter(function (x) { return x.costedNet >= x.net * 0.98 && x.cogs > 0; }), cQ = U.sum(costed, function (x) { return x.qty; });
+    var avgQ = g.length ? totQ / g.length : 0, avgGpU = cQ ? U.sum(costed, function (x) { return x.gp; }) / cQ : 0;
     g.forEach(function (x) {
-      x.share = tot ? x.net / tot * 100 : 0; x.gpPct = x.net ? x.gp / x.net * 100 : null; x.gpUnit = x.qty ? x.gp / x.qty : 0;
+      x.share = tot ? x.net / tot * 100 : 0; x.costed = costed.indexOf(x) >= 0; x.gpPct = x.net && x.costed ? x.gp / x.net * 100 : null; x.gpUnit = x.qty ? x.gp / x.qty : 0;
       var pop = x.qty >= avgQ * 0.7, prof = x.gpUnit >= avgGpU; // menu-engineering quadrants
-      x.class = pop && prof ? 'Star' : pop ? 'Plowhorse' : prof ? 'Puzzle' : 'Dog';
+      x.class = !x.costed ? 'Needs costing' : pop && prof ? 'Star' : pop ? 'Plowhorse' : prof ? 'Puzzle' : 'Dog';
     });
     return g;
   };
@@ -487,8 +512,12 @@
     var cogsM = E.salesTotals(E.lineRows(st, { from: mon, to: mEnd })).cogs, loss = E.lossValue(st, { from: mon, to: today });
     if (cogsM > 0 && (loss.waste + loss.spoilage) / cogsM * 100 > th.wasteMaxPct) a.push({ id: 'waste', sev: 'high', type: 'High waste', title: 'Waste is ' + U.pct(loss.waste + loss.spoilage, cogsM) + ' of COGS this month', detail: 'Limit is ' + th.wasteMaxPct + '%.', go: 'inventory', filters: { tab: 'waste' } });
     st.priceAlerts.filter(function (p) { return !p.dismissed; }).forEach(function (p) { a.push({ id: p.id, sev: 'med', type: 'Ingredient cost up', title: p.name + ' ' + p.pct.toFixed(1) + '% ' + (p.pct > 0 ? 'higher' : 'lower'), detail: 'Latest purchase ' + U.money(p.newCost) + ' vs costing ' + U.money(p.oldCost) + ' per pack.', go: 'materials', filters: {}, dismissId: p.id }); });
+    var last = E.lastSale(st); if (last && U.diffDays(last, today) > 2) a.push({ id: 'stale', sev: 'high', type: 'Sales not up to date', title: 'Last sale on record is ' + U.niceDate(last), detail: U.diffDays(last, today) + ' days are missing. Import the newer POS files.', go: 'sales', filters: {} });
+    var hasV = {}; st.costings.forEach(function (c) { hasV[c.productId] = 1; });
+    var noCost = st.products.filter(function (p) { return p.active !== false && !hasV[p.id]; }), many = noCost.length > 5;
+    if (many) { var top = E.productPerformance(st, {}).filter(function (x) { return !hasV[x.key]; }).slice(0, 5).map(function (x) { return x.label; }); a.push({ id: 'nocost', sev: 'high', type: 'No costing', title: noCost.length + ' products have no recipe cost', detail: top.length ? 'Start with your biggest sellers: ' + top.join(', ') + '.' : 'Add recipes so profit can be computed.', go: 'costing', filters: {} }); }
     st.products.filter(function (p) { return p.active !== false; }).forEach(function (p) {
-      var v = E.latestVersion(st, p.id); if (!v) { a.push({ id: 'nocost' + p.id, sev: 'low', type: 'No costing', title: p.name + ' has no costing', detail: 'Sales of this product record zero cost until costed.', go: 'costing', filters: { product: p.id } }); return; }
+      var v = hasV[p.id] ? E.latestVersion(st, p.id) : null; if (!v) { if (!many) a.push({ id: 'nocost' + p.id, sev: 'low', type: 'No costing', title: p.name + ' has no costing', detail: 'Sales of this product record zero cost until costed.', go: 'costing', filters: { product: p.id } }); return; }
       var fc = p.price ? v.cogsUnit / p.price * 100 : 0;
       if (p.price && (fc > st.settings.targets.foodCostMax)) a.push({ id: 'margin' + p.id, sev: fc > st.settings.targets.foodCostMax + 10 ? 'high' : 'med', type: 'Low margin', title: p.name + ': food cost ' + fc.toFixed(1) + '%', detail: 'Target is ' + st.settings.targets.foodCostMax + '% or lower. Review price or recipe.', go: 'costing', filters: { product: p.id } });
     });
@@ -517,7 +546,7 @@
     add('Summaries (branch/product/day/staff) = transaction total', gs.every(function (x) { return U.near(x, t.net, 0.02); }), 'Transactions ' + U.money(t.net));
     var pays = E.groupPayments(st, Object.assign({}, f, { payment: null })), ps = U.sum(pays, function (p) { return p.amount; });
     add('Payment methods total = net sales', U.near(ps, E.salesTotals(E.lineRows(st, Object.assign({}, f, { payment: null }))).net, 0.02), 'Payments ' + U.money(ps));
-    var p = E.pnl(st, f); add('P&L: Sales - COGS - OPEX = Net profit', U.near(p.net - p.cogs - p.opex, p.netProfit, 0.02), U.money(p.netProfit));
+    var p = E.pnl(st, f); add('P&L: Sales - COGS - app fees - OPEX = Net profit', U.near(p.net - p.cogs - p.platformFees - p.opex, p.netProfit, 0.02), U.money(p.netProfit));
     var cf = E.cashFlow(st, f); add('Cash: opening + in - out = closing', U.near(cf.opening + cf.inflow - cf.outflow, cf.closing, 0.01), U.money(cf.closing));
     var pos = E.stockPosition(st, f), badS = pos.filter(function (s) { return !U.near(s.opening + s.purchase + s.stock_in + s.transfer_in + s.transfer_out + s.usage + s.waste + s.spoilage + s.adjustment + s.countVar, s.closing, 1e-6); });
     add('Inventory: opening + movements = closing', badS.length === 0, badS.length ? badS.length + ' mismatches' : 'OK');

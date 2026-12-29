@@ -26,7 +26,7 @@
   };
 
   // ---- formatting
-  UI.fmt = function (t, v) {
+  UI.fmt = function (t, v) { if (typeof v === 'string' && t) return '<span class="mut">' + esc(v) + '</span>';
     if (v == null || v === '') return '';
     if (t === 'money') return U.money(v); if (t === 'num') return U.num(v, 0); if (t === 'num2') return U.num(v, 2); if (t === 'pct') return U.fmtPct(v);
     return esc(v);
@@ -62,7 +62,7 @@
     h += '</tbody>';
     if (o.foot !== false && rows.length && cols.some(function (c) { return c.sum; })) {
       h += '<tfoot><tr>' + (o.expand ? '<td></td>' : '');
-      cols.forEach(function (c, i) { var v = c.sum ? (c.sumFn ? c.sumFn(rows) : U.sum(rows, function (r) { return +c.v(r) || 0; })) : null; h += '<td class="' + (c.t || c.n ? 'n' : '') + '" data-l="' + esc(c.h) + '">' + (c.sum ? UI.fmt(c.t, v) : (i === 0 ? 'Total (' + rows.length + ')' : '')) + '</td>'; });
+      cols.forEach(function (c, i) { var v = c.sum ? UI.colTotal(c, rows) : null; h += '<td class="' + (c.t || c.n ? 'n' : '') + '" data-l="' + esc(c.h) + '">' + (c.sum ? UI.fmt(c.t, v) : (i === 0 ? 'Total (' + rows.length + ')' : '')) + '</td>'; });
       if (o.actions) h += '<td></td>'; h += '</tr></tfoot>';
     }
     h += '</table></div>';
@@ -71,16 +71,23 @@
     if (o.export !== false) UI.setExport(o.title || id, cols, data);
     return h;
   };
+  // A column with any "Not ready" row has no honest total, so it is left out instead of shown as zero.
+  UI.colTotal = function (c, rows) { if (c.sumFn) return c.sumFn(rows); var vs = rows.map(c.v); return vs.some(function (v) { return typeof v === 'string'; }) ? 'Not ready' : U.sum(vs, function (v) { return +v || 0; }); };
   UI.setExport = function (title, cols, rows) {
     var head = cols.map(function (c) { return c.h; }), body = rows.map(function (r) { return cols.map(function (c) { var v = c.xv ? c.xv(r) : c.v(r); return v == null ? '' : (typeof v === 'number' ? U.r2(v) : v); }); });
-    if (cols.some(function (c) { return c.sum; })) body.push(cols.map(function (c, i) { return c.sum ? U.r2(c.sumFn ? c.sumFn(rows) : U.sum(rows, function (r) { return +c.v(r) || 0; })) : (i === 0 ? 'TOTAL' : ''); }));
+    if (cols.some(function (c) { return c.sum; })) body.push(cols.map(function (c, i) { var tv = c.sum ? UI.colTotal(c, rows) : null; return c.sum ? (typeof tv === 'string' ? tv : U.r2(tv)) : (i === 0 ? 'TOTAL' : ''); }));
     UI.exp = UI.exp || []; UI.exp.push({ title: title, head: head, rows: body });
   };
 
   // ---- Charts (inline SVG/CSS)
   UI.bars = function (pts, o) { // pts [{label,value,part}]
     o = o || {}; var max = Math.max.apply(null, pts.map(function (p) { return p.value; }).concat([1]));
-    return '<div class="bars" role="img" aria-label="' + esc(o.label || 'bar chart') + '">' + pts.map(function (p) { return '<div class="b ' + (p.part ? 'part' : '') + '" style="height:' + Math.max(p.value / max * 100, p.value > 0 ? 2 : 0) + '%" title="' + esc(p.label + ': ' + U.money(p.value) + (p.part ? ' (in progress)' : '')) + '"></div>'; }).join('') + '</div><div class="row mut" style="justify-content:space-between;font-size:11px"><span>' + esc(pts.length ? pts[0].label : '') + '</span><span>' + esc(pts.length ? pts[pts.length - 1].label : '') + '</span></div>';
+    return '<div class="bars" role="img" aria-label="' + esc(o.label || 'bar chart') + '">' + pts.map(function (p) { return '<div class="b ' + (p.part ? 'part' : '') + '" style="height:' + Math.max(p.value / max * 100, p.value > 0 ? 2 : 0) + '%" data-tip="' + esc(p.label + ': ' + U.money(p.value) + (p.part ? ' (incomplete)' : '')) + '"></div>'; }).join('') + '</div><div class="tip" aria-live="polite">&nbsp;</div><div class="row mut" style="justify-content:space-between;font-size:11px"><span>' + esc(pts.length ? pts[0].label : '') + '</span><span>' + esc(pts.length ? pts[pts.length - 1].label : '') + '</span></div>';
+  };
+  // Horizontal bars with the value written beside each one: readable on a phone without hovering. rows [{label,value,note,act}]
+  UI.hbars = function (rows, o) {
+    o = o || {}; var max = Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([1])), tot = U.sum(rows, function (r) { return r.value; });
+    return '<div class="hbars">' + rows.map(function (r) { return '<div class="hb" title="' + esc(r.label + ': ' + U.money(r.value)) + '"><span class="hl">' + (r.html || esc(r.label)) + '</span><span class="ht"><i style="width:' + Math.max(r.value / max * 100, r.value > 0 ? 1 : 0) + '%"></i></span><span class="hv">' + U.moneyShort(r.value) + (o.share === false ? '' : ' <span class="mut">' + U.pct(r.value, tot, 0) + '</span>') + (r.note ? ' <span class="mut">' + r.note + '</span>' : '') + '</span></div>'; }).join('') + '</div>';
   };
   UI.hbar = function (pct) { return '<div class="hbar"><i style="width:' + Math.min(100, Math.max(0, pct || 0)) + '%"></i></div>'; };
 
@@ -125,8 +132,13 @@
 
   // ---- Export / print
   UI.exportName = function (ext) { return (S.state.settings.business + '_' + (UI.cur ? UI.cur.title : 'report') + '_' + (UI.F.from || 'all') + '_' + (UI.F.to || 'time') + '.' + ext).replace(/\s+/g, '-'); };
+  // Shown on screen, in print and in exports whenever profit figures would be incomplete.
+  UI.profitNote = function () {
+    var f = UI.filt(), r = E.readiness(S.state, f); if (r.profitReady) return '';
+    return 'Profit is not final: ' + (r.cogsReady ? '' : 'only ' + U.fmtPct(r.costedPct, 0) + ' of these sales have a recipe cost') + (!r.cogsReady && !r.hasOpex ? ' and ' : '') + (r.hasOpex ? '' : 'no operating expenses are recorded for this period') + '.';
+  };
   UI.metaRows = function (title) {
-    return [[S.state.settings.business], [title], ['Branch', UI.F.branch === 'all' ? 'All branches' : E.branchName(S.state, UI.F.branch)], ['Date range', UI.rangeLabel()], ['Generated', U.todayStr() + ' ' + U.nowTime() + ' (' + U.TZ + ')'], ['Filters', UI.filterSummary()], []];
+    return [[S.state.settings.business], [title], ['Branch', UI.F.branch === 'all' ? 'All branches' : E.branchName(S.state, UI.F.branch)], ['Date range', UI.rangeLabel()], ['Generated', U.todayStr() + ' ' + U.nowTime() + ' (' + U.TZ + ')'], ['Filters', UI.filterSummary()]].concat(UI.profitNote() ? [['Note', UI.profitNote()]] : [], [[]]);
   };
   UI.exportCSV = function () {
     if (!UI.exp || !UI.exp.length) return UI.toast('Nothing to export here.', true);

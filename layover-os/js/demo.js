@@ -26,7 +26,7 @@
       var v = E.buildVersion(st, p[0], { lines: p[4].map(function (l) { return { matId: l[0], qty: l[1], unit: l[2] }; }), wastePct: 5, yield: 1, packaging: 0, labor: 0, other: 0, price: p[3], opex: { type: 'pct', value: 10 } }, from, 'Sample costing', 'Owner');
       st.costings.push(v);
     });
-    st.settings.openingDate = from; st.settings.opening = { br_deca: { cash: 5000, gcash: 2000, bank: 250000 }, br_mabolo: { cash: 4000, gcash: 1500, bank: 200000 } };
+    st.settings.openingDate = from; st.settings.opening = { br_deca: { cash: 5000, gcash: 2000, bank: 250000 }, br_pelaez: { cash: 4000, gcash: 1500, bank: 200000 } };
     // opening stock + weekly purchases
     st.branches.forEach(function (b) { st.materials.forEach(function (m) { st.stockEvents.push({ id: U.uid('se'), date: from, branchId: b.id, matId: m.id, type: 'opening', qty: E.packBase(m) * (m.baseUnit === 'pc' ? 4 : 6) }); }); });
     var all = U.eachDay(from, today);
@@ -55,10 +55,10 @@
       var d1 = m + '-01'; if (d1 < from.slice(0, 7) + '-01') return;
       var day = d1 < from ? from : d1; if (day > today) return;
       function X(cat, branch, amt, type, desc) { st.expenses.push({ id: U.uid('e'), date: day, branchId: branch, categoryId: cat, desc: desc, amount: amt, costType: type, nature: 'opex', approval: 'approved', payStatus: 'paid', paidDate: day, account: 'bank', supplierId: '' }); }
-      X('ec_rent', 'br_deca', 22000, 'fixed', 'Rent'); X('ec_rent', 'br_mabolo', 18000, 'fixed', 'Rent'); X('ec_salary', 'br_deca', 38000, 'fixed', 'Payroll'); X('ec_salary', 'br_mabolo', 30000, 'fixed', 'Payroll');
+      X('ec_rent', 'br_deca', 22000, 'fixed', 'Rent'); X('ec_rent', 'br_pelaez', 18000, 'fixed', 'Rent'); X('ec_salary', 'br_deca', 38000, 'fixed', 'Payroll'); X('ec_salary', 'br_pelaez', 30000, 'fixed', 'Payroll');
       X('ec_util', 'br_deca', 6500, 'variable', 'Electricity'); X('ec_mkt', 'shared', 5000, 'variable', 'Social media ads');
     });
-    st.expenses.push({ id: U.uid('e'), date: today, branchId: 'br_mabolo', categoryId: 'ec_supplies', desc: 'Cleaning supplies', amount: 850, costType: 'variable', nature: 'opex', approval: 'pending', payStatus: 'unpaid', supplierId: '' });
+    st.expenses.push({ id: U.uid('e'), date: today, branchId: 'br_pelaez', categoryId: 'ec_supplies', desc: 'Cleaning supplies', amount: 850, costType: 'variable', nature: 'opex', approval: 'pending', payStatus: 'unpaid', supplierId: '' });
     st.budgets.push({ id: U.uid('b'), month: today.slice(0, 7), branchId: 'all', salesTarget: 450000, cats: { ec_rent: 40000, ec_salary: 68000, ec_util: 8000, ec_mkt: 5000 } });
     st.rev = 1; return st;
   };

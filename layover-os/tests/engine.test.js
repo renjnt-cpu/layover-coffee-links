@@ -42,7 +42,7 @@ t('P&L identity and branch consolidation', () => {
   assert.ok(U.near(U.sum(Object.keys(bb), b => bb[b].opex), p.opex, 0.05), 'branch opex (incl. allocated shared) sums to total ' + U.sum(Object.keys(bb), b => bb[b].opex) + ' vs ' + p.opex);
 });
 t('shared expense allocation sums exactly', () => {
-  const e = { amount: 1000.01, branchId: 'shared' }; const a = E.allocateShared(st, e, null, null, { br_deca: 70, br_mabolo: 30 }); assert.ok(U.near(a.br_deca + a.br_mabolo, 1000.01, 1e-9));
+  const e = { amount: 1000.01, branchId: 'shared' }; const a = E.allocateShared(st, e, null, null, { br_deca: 70, br_pelaez: 30 }); assert.ok(U.near(a.br_deca + a.br_pelaez, 1000.01, 1e-9));
 });
 t('only approved OPEX hits P&L', () => {
   const all = E.opexSummary(st, {}).total; const pend = st.expenses.filter(e => e.approval === 'pending').reduce((a, e) => a + e.amount, 0); assert.ok(pend > 0);

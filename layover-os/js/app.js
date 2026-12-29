@@ -57,7 +57,7 @@
     document.getElementById('content').innerHTML = (s.sampleData ? '' : '') + view.html;
     var ban = document.getElementById('banner'); var msgs = [];
     if (s.sampleData) msgs.push('SAMPLE DATA is loaded - all figures are fictional. <button class="btn sm sec" data-act="clearDemo">Clear sample data</button>');
-    if (S.saveError) msgs.push('Could not save to this browser (' + esc(S.saveError) + '). Download a backup now.');
+    if (S.saveError) msgs.push(/sandbox|insecure|denied/i.test(S.saveError) ? 'Preview only: anything you enter here will not be saved. Open the file in Chrome or on a computer to keep your entries.' : 'Could not save to this browser (' + esc(S.saveError) + '). Download a backup now.');
     ban.innerHTML = msgs.length ? '<div class="banner">' + msgs.join(' &nbsp; ') + '</div>' : '';
     document.title = (NAV.find(function (n) { return n[0] === A.mod; }) || [])[2] + ' - ' + s.settings.business + ' OS';
     if (keepScroll) window.scrollTo(0, y);
@@ -82,7 +82,7 @@
     clearF: function () { var keep = { preset: UI.F.preset, from: UI.F.from, to: UI.F.to }; Object.keys(UI.F).forEach(function (k) { UI.F[k] = k === 'search' ? '' : 'all'; }); Object.assign(UI.F, keep); render(true); },
     closeModal: function () { UI.closeModal(); },
     exp: function (el) { if (el.dataset.w === 'csv') UI.exportCSV(); else if (el.dataset.w === 'xlsx') UI.exportXLSX(); else window.print(); },
-    quick: function () { V.quickEntry(); },
+    quick: function () { V.quickEntry(); }, importPos: function () { root.LOS.Imp.open(); }, impSave: function () { root.LOS.Imp.save(); }, feeRates: function () { UI.openForm('Delivery app fee rates', [{ k: 'grab', label: 'GrabFood fee %', type: 'number' }, { k: 'foodpanda', label: 'Foodpanda fee %', type: 'number' }], { grab: (byId(st().payMethods, 'grab') || {}).feePct || 0, foodpanda: (byId(st().payMethods, 'foodpanda') || {}).feePct || 0 }, function (v) { if ([v.grab, v.foodpanda].some(function (x) { return !(+x >= 0 && +x <= 100); })) return 'Use a number from 0 to 100.'; var r = S.commit({ perm: 'settings.edit', module: 'settings', action: 'fee rates changed', entity: 'delivery apps', neu: v }, function (x) { byId(x.payMethods, 'grab').feePct = +v.grab; byId(x.payMethods, 'foodpanda').feePct = +v.foodpanda; }); return r.ok ? null : r.error; }); },
     newOrder: function () { UI.editOrderId = null; V.orderForm(); }, editOrder: function (el) { UI.editOrderId = el.dataset.id; V.orderForm(el.dataset.id); },
     voidOrder: function (el) { var o = byId(st().orders, el.dataset.id); UI.confirm('Void order ' + o.no + '? It will be removed from sales, cost and stock usage.', function (reason) { var r = S.commit({ perm: 'sales.void', module: 'sales', action: 'voided', entity: 'order ' + o.no, entityId: o.id, branchId: o.branchId, date: o.date, reason: reason, old: o.status, neu: 'void' }, function (x) { byId(x.orders, o.id).status = 'void'; }); UI.toast(r.ok ? 'Order voided' : r.error, !r.ok); }, { reason: true, danger: true, yes: 'Void order', title: 'Void order' }); },
     refundOrder: function (el) { var o = byId(st().orders, el.dataset.id); UI.confirm('Refund order ' + o.no + ' (' + U.money(E.orderNet(o)) + ')? Cash goes out today; the sale is removed from sales totals.', function (reason) { var r = S.commit({ perm: 'sales.void', module: 'sales', action: 'refunded', entity: 'order ' + o.no, entityId: o.id, branchId: o.branchId, date: o.date, reason: reason, old: o.status, neu: 'refunded' }, function (x) { var q = byId(x.orders, o.id); q.status = 'refunded'; q.refundDate = UI.todayFn(); }); UI.toast(r.ok ? 'Order refunded' : r.error, !r.ok); }, { reason: true, danger: true, yes: 'Refund', title: 'Refund order' }); },
@@ -125,6 +125,7 @@
     var el = ev.target.closest('[data-act]'); if (!el) return; var a = el.dataset.act; if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
     if (a === 'drill' || el.tagName === 'A') ev.preventDefault(); if (ACT[a]) ACT[a](el, ev);
   });
+  ['pointerover', 'pointerdown'].forEach(function (n) { document.addEventListener(n, function (ev) { var b = ev.target.closest && ev.target.closest('.bars .b'); if (b) b.closest('.bars').nextElementSibling.textContent = b.dataset.tip; }); });
   var searchT;
   document.addEventListener('change', function (ev) {
     var el = ev.target;
@@ -160,7 +161,16 @@
 
   A.boot = function () {
     var q = new URLSearchParams(location.search); if (q.get('today')) UI.today = q.get('today');
-    S.load(); UI.applyPreset('this_month'); A.fcol = window.innerWidth <= 820;
+    A.fcol = window.innerWidth <= 820; S.onSaveState = function () { render(true); };
+    return S.boot().then(function () { A.start(); });
+  };
+  // Open on this month, or on the last month that has sales when this month has none yet.
+  A.openPeriod = function () {
+    UI.applyPreset('this_month'); var last = E.lastSale(st());
+    if (last && last < UI.F.from) { UI.F.preset = 'custom'; UI.F.from = U.monthStart(last); UI.F.to = U.monthEnd(last); }
+  };
+  A.start = function () {
+    A.openPeriod();
     var m = location.hash.replace('#/', ''); if (NAV.some(function (n) { return n[0] === m; })) A.mod = m;
     document.body.insertAdjacentHTML('beforeend', '<button class="btn fab no-print" data-act="quick" aria-label="Quick entry">+ Quick entry</button>');
     render();

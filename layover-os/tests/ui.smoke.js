@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { let p = path.join(root, decodeURICompo
   const b = await chromium.launch(); let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
   for (const vp of [{ w: 1280, h: 900, n: 'desktop' }, { w: 390, h: 800, n: 'mobile' }]) {
     const pg = await b.newPage({ viewport: { width: vp.w, height: vp.h } }); const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-    await pg.goto(base); await pg.waitForSelector('#content');
+    await pg.goto(base); await pg.waitForSelector('#content .card');
     ok(/Welcome/.test(await pg.textContent('#content')), vp.n + ': empty state shows guided start');
     await pg.evaluate(() => { const n = LOS.Store.defaults(); LOS.Demo.load(n, '2026-03-20', 45); LOS.Store.replace(n); LOS.App.go('dashboard'); });
     ok(/SAMPLE DATA/.test(await pg.textContent('#banner')), vp.n + ': sample banner');
@@ -24,7 +24,7 @@ const srv = http.createServer((q, r) => { let p = path.join(root, decodeURICompo
     await pg.close();
   }
   // flow test: add a sale through the UI and see totals move
-  const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message)); await pg.goto(base);
+  const pg = await b.newPage({ viewport: { width: 1280, height: 900 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message)); await pg.goto(base); await pg.waitForSelector('#content .card');
   await pg.evaluate(() => { const n = LOS.Store.defaults(); LOS.Demo.load(n, '2026-03-20', 45); LOS.Store.replace(n); UI = LOS.UI; UI.F.preset = 'today'; UI.applyPreset('today'); LOS.App.go('sales'); });
   const before = await pg.evaluate(() => LOS.E.salesTotals(LOS.E.lineRows(LOS.Store.state, { from: '2026-03-20', to: '2026-03-20' })).net);
   await pg.click('text=+ New sale'); await pg.selectOption('#oform [name=prod]', 'p_latte'); await pg.click('[data-act=oPayFull]'); await pg.click('#osave'); await pg.waitForTimeout(150);

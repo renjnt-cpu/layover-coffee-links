@@ -23,7 +23,7 @@
   };
 
   S.defaults = function () {
-    var br = [{ id: 'br_deca', name: 'Deca Hernan', active: true }, { id: 'br_mabolo', name: 'Mabolo', active: true }];
+    var br = [{ id: 'br_deca', name: 'Layover Hernan Cortes', active: true }, { id: 'br_pelaez', name: 'Layover Pelaez', active: true }];
     return {
       v: 1, rev: 0,
       settings: {
@@ -42,10 +42,11 @@
       payMethods: [
         { id: 'cash', name: 'Cash', account: 'cash', delayed: false }, { id: 'gcash', name: 'GCash', account: 'gcash', delayed: false },
         { id: 'card', name: 'Card', account: 'bank', delayed: false }, { id: 'bank', name: 'Bank Transfer', account: 'bank', delayed: false },
-        { id: 'grab', name: 'GrabFood', account: 'bank', delayed: true }, { id: 'foodpanda', name: 'Foodpanda', account: 'bank', delayed: true }
+        { id: 'grab', name: 'GrabFood', account: 'bank', delayed: true, feePct: 0 }, { id: 'foodpanda', name: 'Foodpanda', account: 'bank', delayed: true, feePct: 0 },
+        { id: 'unrec', name: 'Not recorded', account: null, delayed: false }
       ],
       accounts: [{ id: 'cash', name: 'Cash on hand' }, { id: 'gcash', name: 'GCash' }, { id: 'bank', name: 'Bank' }],
-      orderTypes: ['Dine-in', 'Takeout', 'Delivery'],
+      orderTypes: ['Dine-in', 'Takeout', 'Delivery', 'Walk-in', 'Room delivery', 'GrabFood', 'Foodpanda', 'Not specified'],
       expCategories: [
         { id: 'ec_rent', name: 'Rent', type: 'fixed' }, { id: 'ec_util', name: 'Utilities', type: 'variable' },
         { id: 'ec_salary', name: 'Salaries & Wages', type: 'fixed' }, { id: 'ec_supplies', name: 'Store Supplies', type: 'variable' },
@@ -68,15 +69,35 @@
   S.state = S.defaults();
   S.listeners = [];
 
-  S.load = function () {
+  // Months of real orders do not fit in localStorage (about 5 MB), so IndexedDB is used first and localStorage is the fallback.
+  function idb(mode, fn) {
+    return new Promise(function (res, rej) {
+      var q = root.indexedDB.open('layoverOS', 1);
+      q.onupgradeneeded = function () { q.result.createObjectStore('kv'); }; q.onerror = function () { rej(q.error); };
+      q.onsuccess = function () { var db = q.result, tx = db.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = function () { db.close(); res(r.result); }; tx.onerror = tx.onabort = function () { db.close(); rej(tx.error); }; };
+    });
+  }
+  // Reads saved data. With nothing saved, starts from the data embedded in the file (LOS_SEED), if there is any.
+  S.boot = function () {
+    var viaIdb = root.indexedDB ? idb('readonly', function (s) { return s.get(KEY); }).catch(function () { return null; }) : Promise.resolve(null);
+    return viaIdb.then(function (raw) {
+      if (!raw) try { raw = root.localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+      S.load(raw);
+      if (!raw && root.LOS_SEED && root.LOS.Imp) { S.state = root.LOS.Imp.fromSeed(root.LOS_SEED); S.save(); }
+    });
+  };
+  S.load = function (raw) {
     try {
-      var raw = root.localStorage && root.localStorage.getItem(KEY);
       if (raw) { var o = JSON.parse(raw); var d = S.defaults(); S.state = Object.assign(d, o); S.state.settings = Object.assign(d.settings, o.settings || {}); S.state.settings.thresholds = Object.assign(d.settings.thresholds, (o.settings || {}).thresholds || {}); }
     } catch (e) { S.loadError = String(e); }
     return S.state;
   };
   S.save = function () {
-    try { root.localStorage.setItem(KEY, JSON.stringify(S.state)); S.saveError = null; } catch (e) { S.saveError = String(e); }
+    var raw = JSON.stringify(S.state), was = S.saveError;
+    var done = function (err) { S.saveError = err ? String(err.message || err) : null; if (S.saveError !== was && S.onSaveState) S.onSaveState(); };
+    var local = function () { try { root.localStorage.setItem(KEY, raw); done(null); } catch (e) { done(e); } };
+    // writes are queued so an older save can never land after a newer one
+    if (root.indexedDB) S.saving = (S.saving || Promise.resolve()).then(function () { return idb('readwrite', function (s) { return s.put(raw, KEY); }); }).then(function () { done(null); }, local); else local();
   };
   S.reset = function () { S.state = S.defaults(); S.save(); S.emit(); };
   S.replace = function (st) { S.state = Object.assign(S.defaults(), st); S.save(); S.emit(); };
