@@ -42,7 +42,7 @@
   }
   function topHtml(title) {
     var s = st();
-    return '<button class="btn sec sm menu-btn" data-act="menu" aria-label="Menu">☰</button><h2>' + esc(title) + '</h2><span class="sp"></span><span class="mut dt" style="font-size:12px">' + U.niceDate(UI.todayFn()) + ' &middot; ' + U.TZ + '</span><label class="fld" style="flex-direction:row;align-items:center;gap:6px">Role<select data-act="role" style="min-height:34px">' + s.users.map(function (u) { return '<option value="' + u.id + '"' + (u.id === s.user.id ? ' selected' : '') + '>' + esc(u.name) + ' (' + S.ROLES[u.role] + ')</option>'; }).join('') + '</select></label>';
+    return '<button class="btn sec sm menu-btn" data-act="menu" aria-label="Menu">☰</button><h2>' + esc(title) + '</h2><span class="sp"></span><span class="mut dt" style="font-size:12px">' + U.niceDate(UI.todayFn()) + ' &middot; ' + U.TZ + '</span>' + (S.remote ? '<span class="mut" id="sync" role="status" style="font-size:12px">' + esc(S.remote.status) + '</span><a class="btn sec sm" href="../">Club</a><button class="btn sec sm" data-act="signOut">Sign out</button>' : '<label class="fld" style="flex-direction:row;align-items:center;gap:6px">Role<select data-act="role" style="min-height:34px">' + s.users.map(function (u) { return '<option value="' + u.id + '"' + (u.id === s.user.id ? ' selected' : '') + '>' + esc(u.name) + ' (' + S.ROLES[u.role] + ')</option>'; }).join('') + '</select></label>');
   }
 
   function render(keepScroll) {
@@ -57,7 +57,7 @@
     document.getElementById('content').innerHTML = (s.sampleData ? '' : '') + view.html;
     var ban = document.getElementById('banner'); var msgs = [];
     if (s.sampleData) msgs.push('SAMPLE DATA is loaded - all figures are fictional. <button class="btn sm sec" data-act="clearDemo">Clear sample data</button>');
-    if (S.saveError) msgs.push(/sandbox|insecure|denied/i.test(S.saveError) ? 'Preview only: anything you enter here will not be saved. Open the file in Chrome or on a computer to keep your entries.' : 'Could not save to this browser (' + esc(S.saveError) + '). Download a backup now.');
+    if (S.saveError) msgs.push(S.remote ? esc(S.saveError) + (S.remote.blocked ? ' <button class="btn sm" data-act="reload">Reload</button>' : '') : /sandbox|insecure|denied/i.test(S.saveError) ? 'Preview only: anything you enter here will not be saved. Open the file in Chrome or on a computer to keep your entries.' : 'Could not save to this browser (' + esc(S.saveError) + '). Download a backup now.');
     ban.innerHTML = msgs.length ? '<div class="banner">' + msgs.join(' &nbsp; ') + '</div>' : '';
     document.title = (NAV.find(function (n) { return n[0] === A.mod; }) || [])[2] + ' - ' + s.settings.business + ' OS';
     if (keepScroll) window.scrollTo(0, y);
@@ -73,6 +73,7 @@
   // ---------- actions
   function byId(list, id) { return list.find(function (x) { return x.id === id; }); }
   var ACT = {
+    signOut: function () { S.remote.signOut(); }, reload: function () { location.reload(); },
     goto: function (el) { go(el.dataset.mod); }, menu: function () { document.getElementById('side').classList.toggle('open'); }, toggleF: function () { A.fcol = !A.fcol; render(true); },
     drill: function (el, ev) { ev.preventDefault(); var fl = {}; try { fl = JSON.parse(el.dataset.fl || '{}'); } catch (e) { } go(el.dataset.mod, fl); },
     sort: function (el) { var id = el.dataset.t, k = +el.dataset.k, c = UI.sort[id]; UI.sort[id] = c && c.k === k ? { k: k, dir: c.dir === 'asc' ? 'desc' : 'asc' } : { k: k, dir: 'asc' }; render(true); },
@@ -123,6 +124,7 @@
 
   document.addEventListener('click', function (ev) {
     var el = ev.target.closest('[data-act]'); if (!el) return; var a = el.dataset.act; if (el.tagName === 'SELECT' || el.tagName === 'OPTION') return;
+    if (S.remote && ['loadDemo', 'clearDemo', 'resetAll'].indexOf(a) >= 0) return; // never replace the live records with samples
     if (a === 'drill' || el.tagName === 'A') ev.preventDefault(); if (ACT[a]) ACT[a](el, ev);
   });
   ['pointerover', 'pointerdown'].forEach(function (n) { document.addEventListener(n, function (ev) { var b = ev.target.closest && ev.target.closest('.bars .b'); if (b) b.closest('.bars').nextElementSibling.textContent = b.dataset.tip; }); });
@@ -130,7 +132,7 @@
   document.addEventListener('change', function (ev) {
     var el = ev.target;
     if (el.dataset.act === 'dim' || el.dataset.act === 'report' || el.dataset.act === 'role') { ACT[el.dataset.act](el); return; }
-    if (el.id === 'restoreFile') { var r = new FileReader(); r.onload = function () { try { var o = JSON.parse(r.result); if (!o.orders || !o.settings) throw new Error('Not a LAYOVER OS backup'); UI.confirm('Restore this backup? It REPLACES current data.', function () { S.replace(o); render(); }, { yes: 'Restore', danger: true }); } catch (e) { UI.toast('Invalid backup: ' + e.message, true); } }; r.readAsText(el.files[0]); return; }
+    if (el.id === 'restoreFile') { var r = new FileReader(); r.onload = function () { try { var o = JSON.parse(r.result); if (!o.orders || !o.settings) throw new Error('Not a LAYOVER OS backup'); if (S.remote && o.sampleData) throw new Error('This backup holds sample data.'); if (S.remote) o.user = st().user; UI.confirm('Restore this backup? It REPLACES current data.', function () { S.replace(o); render(); }, { yes: 'Restore', danger: true }); } catch (e) { UI.toast('Invalid backup: ' + e.message, true); } }; r.readAsText(el.files[0]); return; }
     var k = el.dataset.f; if (k) {
       if (k === 'search') return; UI.F[k] = el.value || (k === 'from' || k === 'to' ? null : 'all');
       if (k === 'preset') UI.applyPreset(el.value); if (k === 'from' || k === 'to') { UI.F.preset = 'custom'; if (UI.F.from && UI.F.to && UI.F.from > UI.F.to) { UI.F.to = UI.F.from; } }
@@ -162,6 +164,7 @@
   A.boot = function () {
     var q = new URLSearchParams(location.search); if (q.get('today')) UI.today = q.get('today');
     A.fcol = window.innerWidth <= 820; S.onSaveState = function () { render(true); };
+    if (S.remote) { A.start(); return Promise.resolve(); }
     return S.boot().then(function () { A.start(); });
   };
   // Open on this month, or on the last month that has sales when this month has none yet.

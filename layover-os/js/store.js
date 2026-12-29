@@ -88,11 +88,12 @@
   };
   S.load = function (raw) {
     try {
-      if (raw) { var o = JSON.parse(raw); var d = S.defaults(); S.state = Object.assign(d, o); S.state.settings = Object.assign(d.settings, o.settings || {}); S.state.settings.thresholds = Object.assign(d.settings.thresholds, (o.settings || {}).thresholds || {}); }
+      if (raw) { var o = typeof raw === 'string' ? JSON.parse(raw) : raw; var d = S.defaults(); S.state = Object.assign(d, o); S.state.settings = Object.assign(d.settings, o.settings || {}); S.state.settings.thresholds = Object.assign(d.settings.thresholds, (o.settings || {}).thresholds || {}); }
     } catch (e) { S.loadError = String(e); }
     return S.state;
   };
   S.save = function () {
+    if (S.remote) { S.remote.save(); return; } // online version: the database is the only copy
     var raw = JSON.stringify(S.state), was = S.saveError;
     var done = function (err) { S.saveError = err ? String(err.message || err) : null; if (S.saveError !== was && S.onSaveState) S.onSaveState(); };
     var local = function () { try { root.localStorage.setItem(KEY, raw); done(null); } catch (e) { done(e); } };
@@ -124,6 +125,7 @@
     if (meta.date && meta.branchId && meta.branchId !== 'shared' && S.isLocked(meta.date, meta.branchId, st) && !(meta.reopen && S.can('eod.reopen', st))) {
       if (!(st.user.role === 'owner' && meta.reason)) return { ok: false, error: 'This branch/day is closed (EOD). Only the Owner can edit it, and a reason is required.' };
     }
+    if (S.remote && S.remote.blocked) return { ok: false, error: S.remote.blocked };
     var snap = JSON.stringify(st);
     try { var out = mutator(st); }
     catch (e) { var restored = JSON.parse(snap); Object.keys(st).forEach(function (k) { delete st[k]; }); Object.assign(st, restored); return { ok: false, error: e.message || String(e) }; }

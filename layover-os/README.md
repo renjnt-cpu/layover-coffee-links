@@ -33,3 +33,8 @@ Open `index.html` (works on GitHub Pages / any static host; no build step).
 - Roles/permissions/audit are **UI-level**, not backend security. Real authorization, multi-user sync, and tamper-proof audit require a server database (planned phase: Supabase with row-level security).
 - PDF export uses the browser's Print → Save as PDF.
 - Not built yet: per-branch product pricing, partial refunds, supplier price lists.
+
+## Online version (Owner login)
+- `online/biz_001.sql` adds the private storage: tables in schema `biz` that no app role can read, opened only by `biz_load` / `biz_save`, which let in the designated Owner account alone. Every replaced version is kept in `biz.history`.
+- `online/index.html` and `online/online.js` run the same screens inside the Layover Club site at `os/`. `tools/publish.sh /path/to/layover-club` copies them there. Apply the SQL before publishing.
+- Tests: `tests/online.db.sh` (access attacks on a local database), then `tests/online.ui.mjs` (real screens, two devices, lost connection).
