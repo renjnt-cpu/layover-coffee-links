@@ -98,6 +98,18 @@
   .rewards ul { margin:0; padding-left: 18px; font-size: 13px; }
   .rewards li { margin-bottom: 4px; }
 
+  .review { text-align: center; border-color: #0642B8; background: #FFFFFF; }
+  .review h2 { font-size: 15px; margin: 0 0 6px; color: #0642B8; }
+  .review p { font-size: 13px; line-height: 1.45; margin: 0 0 10px; }
+  .review-btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: #0642B8; color: #FFFFFF; text-decoration: none; border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; font-weight: 700;
+  }
+  .review-btn + .review-btn { margin-top: 8px; }
+  .review-btn .g { display: inline-flex; background: #FFFFFF; border-radius: 50%; padding: 4px; }
+  .review-btn .g svg { width: 16px; height: 16px; display: block; }
+
   .fine-print { margin-top: 16px; font-size: 11px; color: var(--muted); line-height:1.5; }
   .fine-print h4 { font-size: 11px; text-transform:uppercase; letter-spacing:0.5px; color: var(--ink); margin: 10px 0 3px; }
   .fine-print ul { margin: 0; padding-left: 16px; }
@@ -153,6 +165,11 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbzSb1aF8xpiuXebxyjXCJxL
 
 // Stamp-number -> reward label. Matches the physical Layover Loyalty Stamp card.
 const MILESTONE_LABELS = { 3: 'Extra Scoop', 6: 'Free Add-Ons', 7: '10% Off', 10: 'Free Vanilla Latte', 12: 'Free Coffee/Treat' };
+
+// Google review section. The owner changes it in the "Settings" tab of the Layover Loyalty sheet
+// (see Code.gs); these values are used when the backend sends no review settings.
+const REVIEW_DEFAULT_URL = 'https://www.google.com/search?q=layover+cafe';
+const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
 const qs = new URLSearchParams(location.search);
 const code = qs.get('code');
@@ -213,6 +230,26 @@ function randomCardBackground() {
   return `linear-gradient(135deg, rgba(30,63,174,0.6), rgba(20,43,120,0.68)), url('${photo}')`;
 }
 
+// Optional for the customer - never tied to stamps or rewards. One button normally; one per
+// branch once the owner gives Hernan Cortes and Pelaez different links.
+function reviewSection(review) {
+  const r = review || { enabled: true };
+  if (r.enabled === false) return '';
+  const safeUrl = u => /^https:\/\//i.test(u || '') ? u : REVIEW_DEFAULT_URL;
+  const hernan = safeUrl(r.hernanCortesUrl);
+  const pelaez = safeUrl(r.pelaezUrl);
+  const button = (url, label) => `<a class="review-btn" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><span class="g">${GOOGLE_G}</span>${label}</a>`;
+  const buttons = hernan === pelaez
+    ? button(hernan, 'Review us on Google')
+    : button(hernan, 'Review Hernan Cortes on Google') + button(pelaez, 'Review Pelaez on Google');
+  return `
+    <div class="rewards review">
+      <h2>How was your Layover experience?</h2>
+      <p>Your honest feedback helps our small business grow. Thank you for supporting Layover! 💙</p>
+      ${buttons}
+    </div>`;
+}
+
 function renderCustomer(state) {
   if (state.cancelled) { renderCancelled(state); return; }
   const qrTarget = pageUrl({ code: state.code, staff: '1' });
@@ -253,6 +290,8 @@ function renderCustomer(state) {
         <li>12 stamps — Free Coffee/Treat (every 12th drink is on us!)</li>
       </ul>
     </div>
+
+    ${reviewSection(state.review)}
 
     <div class="rewards">
       <h3>Never Lose This Card</h3>
