@@ -528,9 +528,10 @@ function renderStaffCheckIn(state, justAdded, birthdayDone) {
   const stampBtn = document.getElementById('stampBtn');
   if (stampBtn) stampBtn.onclick = async () => {
     msg.textContent = 'Adding…'; msg.className = 'msg';
+    stampBtn.disabled = true; // a second tap while saving would add a second check
     const res = await callApi({ action: 'addStamp', code: state.code, pin: pin() });
     if (res.ok) { renderStaffCheckIn({ birthday: state.birthday, ...res }, true); }
-    else { msg.textContent = res.error; msg.className = 'msg error'; }
+    else { msg.textContent = res.error; msg.className = 'msg error'; stampBtn.disabled = false; }
   };
   const redeemBtn = document.getElementById('redeemBtn');
   if (redeemBtn) redeemBtn.onclick = async () => {
