@@ -298,8 +298,9 @@ function birthdaySection(state) {
       <li>Valid only on your birthday, until midnight.</li>
       <li>You must claim it yourself, in person.</li>
       <li>One birthday coffee per person each year.</li>
-      <li>For Digital Loyalty Card members with at least 1 check. Paper cards do not count.</li>
-      <li>No Google review needed.</li>
+      <li>Your digital card needs at least 1 check added by our staff before your birthday. Joining or getting your first check on your birthday does not count.</li>
+      <li>Paper cards do not count.</li>
+      <li>No purchase or Google review needed.</li>
     </ul>`;
   if (b.status === 'available') {
     const target = pageUrl({ code: state.code, staff: '1', birthday: '1' });
@@ -319,9 +320,9 @@ function birthdaySection(state) {
   }
   const line = b.status === 'redeemed'
     ? `Your birthday coffee for this year is claimed. Happy birthday!`
-    : b.status === 'needStamp'
-    ? `Happy birthday! Your <b>FREE coffee</b> unlocks with <b>at least 1 check</b> on this digital card. Show your card when you order today.`
-    : `Get a <b>FREE coffee</b> (any coffee, any size) on your birthday, <b>${escapeHtml(b.label)}</b>. You need at least 1 check on this digital card.`;
+    : b.status === 'notEligible'
+    ? `Happy birthday! The free coffee is for cards that had a check from our staff <b>before</b> the birthday. Get your check now and enjoy it next year.`
+    : `Get a <b>FREE coffee</b> (any coffee, any size) on your birthday, <b>${escapeHtml(b.label)}</b>. ${b.ready ? 'Your card is ready.' : 'Ask our staff to add your first check before then.'}`;
   return `
     <div class="bday">
       <h2>&#127874; Birthday Rewards</h2>
@@ -339,8 +340,8 @@ function birthdayStaffBox(state) {
   if (b.status === 'redeemed') {
     return '<div class="staff-box"><p style="font-size:13px;margin:0;">&#127874; Birthday coffee already claimed this year.</p></div>';
   }
-  if (b.status === 'needStamp') {
-    return '<div class="staff-box verify"><p style="margin:0;">&#127874; <b>Birthday today, but no check on the digital card yet.</b> Add their check below and the voucher opens. Paper card checks do not count.</p></div>';
+  if (b.status === 'notEligible') {
+    return '<div class="staff-box verify"><p style="margin:0;">&#127874; <b>Birthday today, but not eligible.</b> This card had no staff check before today. Do not give the birthday coffee. A check added today counts for next year.</p></div>';
   }
   if (b.status !== 'available') {
     if (qs.get('birthday') !== '1') return '';
@@ -548,7 +549,7 @@ function renderSignup() {
       <input id="custName" placeholder="Full name, as on their valid ID">
       <input id="custPhone" placeholder="Mobile number (09XXXXXXXXX)" inputmode="tel">
       <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px;">Check the number with the customer. It must be accurate: we text their rewards and Layover promos to it.</div>
-      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) — FREE birthday coffee: needs 1 check on the digital card and a valid ID</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) — FREE birthday coffee if staff add a check before their birthday, valid ID needed</div>
       <input id="custBirthday" type="date">
       <input id="pin" type="password" inputmode="numeric" placeholder="Staff PIN">
       <button class="btn primary" id="createBtn">Create Card</button>
@@ -566,6 +567,7 @@ function renderSignup() {
     const pin = document.getElementById('pin').value;
     if (!name) { msg.textContent = 'Name is required'; msg.className = 'msg error'; return; }
     if (!phone) { msg.textContent = 'Phone number is required'; msg.className = 'msg error'; return; }
+    if (!isMobile(phone)) { msg.textContent = 'Enter a complete mobile number, like 09171234567'; msg.className = 'msg error'; return; }
     msg.textContent = 'Creating…'; msg.className = 'msg';
     const res = await callApi({ action: 'newCustomer', name, phone, pin, birthday });
     if (res.ok) {
@@ -599,7 +601,7 @@ function renderSelfSignup() {
       <input id="custName" placeholder="Full name, as on your valid ID">
       <input id="custPhone" placeholder="Mobile number (09XXXXXXXXX)" inputmode="tel">
       <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px;">Enter your correct number. We text your rewards and Layover promos to it. You can ask us to stop anytime.</div>
-      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) - FREE birthday coffee once your card has 1 check, valid ID needed</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) - FREE birthday coffee if our staff add a check before your birthday, valid ID needed</div>
       <input id="custBirthday" type="date">
       <button class="btn primary" id="joinBtn">Create My Card</button>
       <div id="joinMsg" class="msg"></div>
@@ -613,6 +615,7 @@ function renderSelfSignup() {
     const birthday = birthdayRaw ? birthdayRaw.slice(5) : '';
     if (!name) { msg.textContent = 'Please enter your name'; msg.className = 'msg error'; return; }
     if (!phone) { msg.textContent = 'Please enter your phone number'; msg.className = 'msg error'; return; }
+    if (!isMobile(phone)) { msg.textContent = 'Enter a complete mobile number, like 09171234567'; msg.className = 'msg error'; return; }
     msg.textContent = 'Creating your card…'; msg.className = 'msg';
     const res = await callApi({ action: 'selfSignup', name, phone, birthday });
     if (res.ok) {
@@ -693,6 +696,11 @@ async function callApi(paramsObj) {
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+// Same rule as the backend: a complete Philippine mobile number.
+function isMobile(v) {
+  return /^(?:\+?63|0)?9\d{9}$/.test(String(v).replace(/[\s\-().]/g, ''));
 }
 
 function escapeHtml(s) {
