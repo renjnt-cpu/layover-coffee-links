@@ -247,7 +247,7 @@ function renderCancelled(state) {
 
 // Card background rotates through real product shots on every load, tinted with
 // the brand blue gradient (photo alone is too busy behind stamps/QR/white text).
-const CARD_PHOTOS = ['photos/brownies.jpg', 'photos/milo-mountain-halo-halo.jpg', 'photos/biscoff-brownies.jpg'];
+const CARD_PHOTOS = ['photos/brownies.jpg', 'photos/milo-mountain-halo-halo.jpg', 'photos/biscoff-brownies.jpg', 'photos/card-biscoff-1.jpg', 'photos/card-biscoff-2.jpg', 'photos/card-biscoff-3.jpg', 'photos/card-biscoff-4.jpg', 'photos/card-brownies.jpg', 'photos/card-egg-coffee-1.jpg', 'photos/card-egg-coffee-2.jpg', 'photos/card-halo-halo-1.jpg', 'photos/card-halo-halo-2.jpg', 'photos/card-halo-halo-3.jpg', 'photos/card-oreo-1.jpg', 'photos/card-oreo-2.jpg', 'photos/card-oreo-3.jpg', 'photos/card-sea-salt.jpg', 'photos/card-strawberry-1.jpg', 'photos/card-strawberry-2.jpg'];
 function randomCardBackground() {
   const photo = CARD_PHOTOS[Math.floor(Math.random() * CARD_PHOTOS.length)];
   return `linear-gradient(135deg, rgba(30,63,174,0.6), rgba(20,43,120,0.68)), url('${photo}')`;
