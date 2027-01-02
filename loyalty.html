@@ -110,6 +110,27 @@
   .review-btn .g { display: inline-flex; background: #FFFFFF; border-radius: 50%; padding: 4px; }
   .review-btn .g svg { width: 16px; height: 16px; display: block; }
 
+  .bday { background:#fff; border: 1px solid var(--line); border-top: 4px solid var(--gold); border-radius: 14px; padding: 16px; margin-top: 16px; text-align: center; }
+  .bday h2 { font-size: 16px; margin: 0 0 6px; color: var(--blue); }
+  .bday p { font-size: 13px; line-height: 1.45; margin: 0 0 8px; }
+  .bday .free { font-size: 20px; font-weight: 800; color: var(--gold-dark); margin: 4px 0 2px; }
+  .bday .who { font-size: 16px; font-weight: 700; margin: 8px 0 2px; }
+  .bday .meta { font-size: 11px; color: var(--muted); }
+  .bday img { width: 150px; height: 150px; margin-top: 10px; }
+  .bday ul { text-align: left; font-size: 12px; color: var(--muted); margin: 10px 0 0; padding-left: 18px; line-height: 1.6; }
+  .id-notice { background: #fff6e0; border: 2px solid var(--gold); border-radius: 10px; padding: 10px 12px; margin-top: 10px; text-align: center; }
+  .id-notice strong { display:block; font-size: 15px; letter-spacing: 0.6px; color: var(--ink); margin-bottom: 4px; }
+  .id-notice span { font-size: 12px; line-height: 1.45; }
+  .staff-box.verify { border: 2px solid var(--gold); }
+  .verify dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 12px; font-size: 14px; }
+  .verify dt { color: var(--muted); }
+  .verify dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .verify p { font-size: 13px; line-height: 1.45; margin: 0 0 12px; }
+  .verify .check { display:flex; gap: 10px; align-items:flex-start; font-size: 13px; line-height: 1.45; margin-bottom: 12px; cursor: pointer; }
+  .staff-box .check input { width: 22px; height: 22px; flex: none; margin: 0; }
+  .staff-box select { width:100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; margin-bottom: 10px; background:#fff; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
   .fine-print { margin-top: 16px; font-size: 11px; color: var(--muted); line-height:1.5; }
   .fine-print h4 { font-size: 11px; text-transform:uppercase; letter-spacing:0.5px; color: var(--ink); margin: 10px 0 3px; }
   .fine-print ul { margin: 0; padding-left: 16px; }
@@ -251,6 +272,122 @@ function reviewSection(review) {
     </div>`;
 }
 
+// Birthday reward: any coffee, any size, on the birthday itself. The backend decides whether
+// today is the day (Philippine date) and whether it was already claimed.
+const ID_NOTICE = `
+  <div class="id-notice">
+    <strong>VALID ID REQUIRED</strong>
+    <span>Please present an original, valid ID showing your full name and birthdate when claiming your FREE birthday coffee. Your information must match your registered Digital Loyalty Card profile.</span>
+  </div>`;
+
+function todayText() {
+  return new Date().toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+function birthdaySection(state) {
+  const b = state.birthday;
+  if (!b || b.status === 'none') return '';
+  const terms = `
+    <ul>
+      <li>Valid only on your birthday, until midnight.</li>
+      <li>You must claim it yourself, in person.</li>
+      <li>One birthday coffee per person each year.</li>
+      <li>No Google review or purchase needed.</li>
+    </ul>`;
+  if (b.status === 'available') {
+    const target = pageUrl({ code: state.code, staff: '1', birthday: '1' });
+    const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(target);
+    return `
+      <div class="bday">
+        <h2>&#127874; Happy Birthday!</h2>
+        <div class="free">FREE Birthday Coffee</div>
+        <p>Any coffee, any size</p>
+        <div class="who">${escapeHtml(state.name)}</div>
+        <div class="meta">Voucher ${escapeHtml(b.voucherId)}<br>Valid today only, ${todayText()}</div>
+        <img src="${qr}" alt="Birthday voucher QR">
+        <div class="meta">Show this QR code to Layover staff</div>
+        ${ID_NOTICE}
+        ${terms}
+      </div>`;
+  }
+  const line = b.status === 'redeemed'
+    ? `Your birthday coffee for this year is claimed. Happy birthday!`
+    : `Get a <b>FREE coffee</b> (any coffee, any size) on your birthday, <b>${escapeHtml(b.label)}</b>.`;
+  return `
+    <div class="bday">
+      <h2>&#127874; Birthday Rewards</h2>
+      <p>${line}</p>
+      ${ID_NOTICE}
+      ${terms}
+    </div>`;
+}
+
+// Staff side. The button stays off until the ID box is ticked, and the backend refuses a
+// redemption without it, so there is no way around the check.
+function birthdayStaffBox(state) {
+  const b = state.birthday;
+  if (!b) return '';
+  if (b.status === 'redeemed') {
+    return '<div class="staff-box"><p style="font-size:13px;margin:0;">&#127874; Birthday coffee already claimed this year.</p></div>';
+  }
+  if (b.status !== 'available') {
+    if (qs.get('birthday') !== '1') return '';
+    const when = b.label ? ` (${escapeHtml(b.label)})` : '';
+    return `<div class="staff-box"><p style="font-size:13px;margin:0;">This voucher is only valid on the customer's birthday${when}.</p></div>`;
+  }
+  return `
+    <div class="staff-box verify">
+      <h2>&#127874; Birthday voucher: check the ID</h2>
+      <dl>
+        <dt>Name</dt><dd>${escapeHtml(state.name)}</dd>
+        <dt>Birthdate</dt><dd>${escapeHtml(b.label)}</dd>
+        <dt>Voucher</dt><dd>${escapeHtml(b.voucherId)}</dd>
+      </dl>
+      <p>Ask for the customer's original, valid ID. The cardholder must be here in person. <b>No ID, or it does not match? Do not redeem.</b> The voucher stays available until midnight. Do not photograph the ID or write down its number.</p>
+      <label class="check">
+        <input type="checkbox" id="idCheck">
+        <span>I confirm that I have verified the customer's valid ID and that the name and birthdate match their registered profile.</span>
+      </label>
+      <input id="staffName" placeholder="Your name (staff who checked)" maxlength="60" autocomplete="off">
+      <select id="branch">
+        <option value="">Choose branch</option>
+        <option>Hernan Cortes</option>
+        <option>Pelaez</option>
+      </select>
+      <input id="bdayPin" type="password" inputmode="numeric" placeholder="Staff PIN">
+      <button class="btn gold" id="redeemBdayBtn" disabled>Redeem Voucher</button>
+      <div id="bdayMsg" class="msg"></div>
+    </div>`;
+}
+
+function wireBirthdayStaffBox(state) {
+  const button = document.getElementById('redeemBdayBtn');
+  if (!button) return;
+  const check = document.getElementById('idCheck');
+  const branch = document.getElementById('branch');
+  const msg = document.getElementById('bdayMsg');
+  try { branch.value = localStorage.getItem('layoverStaffBranch') || ''; } catch (e) {}
+  check.checked = false;
+  check.onchange = () => { button.disabled = !check.checked; };
+  button.onclick = async () => {
+    if (!check.checked) return;
+    const staffName = document.getElementById('staffName').value.trim();
+    const pin = document.getElementById('bdayPin').value;
+    if (!staffName) { msg.textContent = 'Enter your name'; msg.className = 'msg error'; return; }
+    if (!branch.value) { msg.textContent = 'Choose the branch'; msg.className = 'msg error'; return; }
+    button.disabled = true;
+    msg.textContent = 'Redeeming…'; msg.className = 'msg';
+    const res = await callApi({ action: 'redeemBirthday', code: state.code, pin, staffName, branch: branch.value, idVerified: 'yes' });
+    if (res.ok) {
+      try { localStorage.setItem('layoverStaffBranch', branch.value); } catch (e) {}
+      renderStaffCheckIn({ ...state, birthday: res.birthday }, false, true);
+    } else {
+      msg.textContent = res.error; msg.className = 'msg error';
+      button.disabled = !check.checked;
+    }
+  };
+}
+
 function renderCustomer(state) {
   if (state.cancelled) { renderCancelled(state); return; }
   const qrTarget = pageUrl({ code: state.code, staff: '1' });
@@ -280,6 +417,8 @@ function renderCustomer(state) {
         <div class="hint">Send or show this QR code to Layover staff to add a stamp</div>
       </div>
     </div>
+
+    ${birthdaySection(state)}
 
     <div class="rewards">
       <h3>Rewards Along the Way</h3>
@@ -331,7 +470,7 @@ function renderCustomer(state) {
   };
 }
 
-function renderStaffCheckIn(state, justAdded) {
+function renderStaffCheckIn(state, justAdded, birthdayDone) {
   if (state.cancelled) {
     app.innerHTML = `
       <div class="logo-row"><img src="logo.png" alt=""><strong>Layover Dessert Cafe — Staff</strong></div>
@@ -355,6 +494,8 @@ function renderStaffCheckIn(state, justAdded) {
   const readyForReward = state.stamps >= 12;
   app.innerHTML = `
     <div class="logo-row"><img src="logo.png" alt=""><strong>Layover Dessert Cafe — Staff</strong></div>
+    ${birthdayDone ? '<div class="stamp-success">&#9989; Birthday voucher redeemed. Give the free coffee.</div>' : ''}
+    ${birthdayStaffBox(state)}
     <div class="staff-box">
       ${justAdded ? `<div class="stamp-success">&#9989; Stamp added successfully!</div>` : ''}
       <h2>${escapeHtml(state.name)} — ${state.stamps}/12 stamps</h2>
@@ -367,20 +508,21 @@ function renderStaffCheckIn(state, justAdded) {
       <div class="mini-card">${stampGrid(state.stamps)}</div>
     </div>
   `;
+  wireBirthdayStaffBox(state);
   const msg = document.getElementById('staffMsg');
   const pin = () => document.getElementById('pin').value;
   const stampBtn = document.getElementById('stampBtn');
   if (stampBtn) stampBtn.onclick = async () => {
     msg.textContent = 'Adding…'; msg.className = 'msg';
     const res = await callApi({ action: 'addStamp', code: state.code, pin: pin() });
-    if (res.ok) { renderStaffCheckIn(res, true); }
+    if (res.ok) { renderStaffCheckIn({ ...res, birthday: state.birthday }, true); }
     else { msg.textContent = res.error; msg.className = 'msg error'; }
   };
   const redeemBtn = document.getElementById('redeemBtn');
   if (redeemBtn) redeemBtn.onclick = async () => {
     msg.textContent = 'Redeeming…'; msg.className = 'msg';
     const res = await callApi({ action: 'redeem', code: state.code, pin: pin() });
-    if (res.ok) { renderStaffCheckIn(res); }
+    if (res.ok) { renderStaffCheckIn({ ...res, birthday: state.birthday }); }
     else { msg.textContent = res.error; msg.className = 'msg error'; }
   };
 }
@@ -390,9 +532,9 @@ function renderSignup() {
     <div class="logo-row"><img src="logo.png" alt=""><strong>Layover Dessert Cafe — Staff</strong></div>
     <div class="staff-box">
       <h2>New Loyalty Card</h2>
-      <input id="custName" placeholder="Customer name">
+      <input id="custName" placeholder="Full name, as on their valid ID">
       <input id="custPhone" placeholder="Phone number" inputmode="tel">
-      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) — for a birthday greeting</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) — FREE coffee on their birthday, valid ID needed</div>
       <input id="custBirthday" type="date">
       <input id="pin" type="password" inputmode="numeric" placeholder="Staff PIN">
       <button class="btn primary" id="createBtn">Create Card</button>
@@ -440,9 +582,9 @@ function renderSelfSignup() {
     <div class="staff-box">
       <h2>Join Layover Loyalty Stamp</h2>
       <p style="font-size:13px;color:var(--muted);margin-top:-6px;">Get your own digital stamp card - earn free drinks and treats as you go.</p>
-      <input id="custName" placeholder="Your name">
+      <input id="custName" placeholder="Full name, as on your valid ID">
       <input id="custPhone" placeholder="Phone number" inputmode="tel">
-      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) - for a birthday greeting</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) - get a FREE coffee on your birthday, valid ID needed</div>
       <input id="custBirthday" type="date">
       <button class="btn primary" id="joinBtn">Create My Card</button>
       <div id="joinMsg" class="msg"></div>
