@@ -558,7 +558,8 @@ function renderSignup() {
     <button class="text-link" id="toBroadcastBtn">Send a Promo Blast instead</button>
   `;
   document.getElementById('toBroadcastBtn').onclick = () => { location.href = pageUrl({ staff: '1', broadcast: '1' }); };
-  document.getElementById('createBtn').onclick = async () => {
+  const createBtn = document.getElementById('createBtn');
+  createBtn.onclick = async () => {
     const msg = document.getElementById('staffMsg');
     const name = document.getElementById('custName').value.trim();
     const phone = document.getElementById('custPhone').value.trim();
@@ -569,6 +570,7 @@ function renderSignup() {
     if (!phone) { msg.textContent = 'Phone number is required'; msg.className = 'msg error'; return; }
     if (!isMobile(phone)) { msg.textContent = 'Enter a complete mobile number, like 09171234567'; msg.className = 'msg error'; return; }
     msg.textContent = 'Creating…'; msg.className = 'msg';
+    createBtn.disabled = true; // a second tap while saving would create a second card
     const res = await callApi({ action: 'newCustomer', name, phone, pin, birthday });
     if (res.ok) {
       const link = pageUrl({ code: res.code });
@@ -588,7 +590,7 @@ function renderSignup() {
         </div>`;
       document.getElementById('copyBtn').onclick = () => navigator.clipboard.writeText(link);
       document.getElementById('anotherBtn').onclick = () => { location.href = pageUrl({ staff: '1' }); };
-    } else { msg.textContent = res.error; msg.className = 'msg error'; }
+    } else { msg.textContent = res.error; msg.className = 'msg error'; createBtn.disabled = false; }
   };
 }
 
@@ -608,7 +610,8 @@ function renderSelfSignup() {
     </div>
   `;
   const msg = document.getElementById('joinMsg');
-  document.getElementById('joinBtn').onclick = async () => {
+  const joinBtn = document.getElementById('joinBtn');
+  joinBtn.onclick = async () => {
     const name = document.getElementById('custName').value.trim();
     const phone = document.getElementById('custPhone').value.trim();
     const birthdayRaw = document.getElementById('custBirthday').value;
@@ -617,11 +620,12 @@ function renderSelfSignup() {
     if (!phone) { msg.textContent = 'Please enter your phone number'; msg.className = 'msg error'; return; }
     if (!isMobile(phone)) { msg.textContent = 'Enter a complete mobile number, like 09171234567'; msg.className = 'msg error'; return; }
     msg.textContent = 'Creating your card…'; msg.className = 'msg';
+    joinBtn.disabled = true; // a second tap while saving would create a second card
     const res = await callApi({ action: 'selfSignup', name, phone, birthday });
     if (res.ok) {
       location.href = pageUrl({ code: res.code });
     } else {
-      msg.textContent = res.error; msg.className = 'msg error';
+      msg.textContent = res.error; msg.className = 'msg error'; joinBtn.disabled = false;
     }
   };
 }
