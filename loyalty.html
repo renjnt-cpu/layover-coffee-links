@@ -93,6 +93,17 @@
   .qr-wrap img { width: 140px; height: 140px; border-radius: 10px; background:#fff; padding: 8px; }
   .qr-wrap .hint { font-size: 11px; opacity: 0.85; margin-top: 6px; }
 
+  /* The blue over the card photo is light so the photo shows; each piece of text carries its own contrast. */
+  .card { text-shadow: 0 1px 2px rgba(8,18,70,0.95), 0 0 7px rgba(8,18,70,0.75); }
+  .card .stamp:not(.filled) { background: rgba(20,43,120,0.55); border-color: rgba(255,255,255,0.8); }
+  .card .stamp.filled { text-shadow: none; }
+  .card .name-row { background: rgba(20,43,120,0.6); }
+  .card .name-row .label { opacity: 0.9; }
+  .card .ticket-divider { opacity: 1; border-top-color: rgba(255,255,255,0.75); }
+  .card .card-head .counter { background: rgba(20,43,120,0.65); }
+  .card .progress-text { background: rgba(20,43,120,0.6); border-radius: 20px; padding: 5px 10px; }
+  .card .qr-wrap .hint { background: rgba(20,43,120,0.6); border-radius: 10px; padding: 5px 8px; opacity: 1; }
+
   .rewards { background:#fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-top: 16px; }
   .rewards h3 { font-size: 12px; text-transform: uppercase; letter-spacing:0.6px; color:var(--muted); margin: 0 0 8px; }
   .rewards ul { margin:0; padding-left: 18px; font-size: 13px; }
@@ -250,7 +261,7 @@ function renderCancelled(state) {
 const CARD_PHOTOS = ['photos/brownies.jpg', 'photos/milo-mountain-halo-halo.jpg', 'photos/biscoff-brownies.jpg', 'photos/card-biscoff-1.jpg', 'photos/card-biscoff-2.jpg', 'photos/card-biscoff-3.jpg', 'photos/card-biscoff-4.jpg', 'photos/card-brownies.jpg', 'photos/card-egg-coffee-1.jpg', 'photos/card-egg-coffee-2.jpg', 'photos/card-halo-halo-1.jpg', 'photos/card-halo-halo-2.jpg', 'photos/card-halo-halo-3.jpg', 'photos/card-oreo-1.jpg', 'photos/card-oreo-2.jpg', 'photos/card-oreo-3.jpg', 'photos/card-sea-salt.jpg', 'photos/card-strawberry-1.jpg', 'photos/card-strawberry-2.jpg'];
 function randomCardBackground() {
   const photo = CARD_PHOTOS[Math.floor(Math.random() * CARD_PHOTOS.length)];
-  return `linear-gradient(135deg, rgba(30,63,174,0.6), rgba(20,43,120,0.68)), url('${photo}')`;
+  return `linear-gradient(180deg, rgba(20,43,120,0.55) 0%, rgba(30,63,174,0.18) 24%, rgba(30,63,174,0.18) 78%, rgba(20,43,120,0.45) 100%), url('${photo}')`;
 }
 
 // Optional for the customer - never tied to stamps or rewards. One button normally; one per
