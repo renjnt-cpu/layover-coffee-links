@@ -298,7 +298,8 @@ function birthdaySection(state) {
       <li>Valid only on your birthday, until midnight.</li>
       <li>You must claim it yourself, in person.</li>
       <li>One birthday coffee per person each year.</li>
-      <li>No Google review or purchase needed.</li>
+      <li>For Digital Loyalty Card members with at least 1 check. Paper cards do not count.</li>
+      <li>No Google review needed.</li>
     </ul>`;
   if (b.status === 'available') {
     const target = pageUrl({ code: state.code, staff: '1', birthday: '1' });
@@ -318,7 +319,9 @@ function birthdaySection(state) {
   }
   const line = b.status === 'redeemed'
     ? `Your birthday coffee for this year is claimed. Happy birthday!`
-    : `Get a <b>FREE coffee</b> (any coffee, any size) on your birthday, <b>${escapeHtml(b.label)}</b>.`;
+    : b.status === 'needStamp'
+    ? `Happy birthday! Your <b>FREE coffee</b> unlocks with <b>at least 1 check</b> on this digital card. Show your card when you order today.`
+    : `Get a <b>FREE coffee</b> (any coffee, any size) on your birthday, <b>${escapeHtml(b.label)}</b>. You need at least 1 check on this digital card.`;
   return `
     <div class="bday">
       <h2>&#127874; Birthday Rewards</h2>
@@ -335,6 +338,9 @@ function birthdayStaffBox(state) {
   if (!b) return '';
   if (b.status === 'redeemed') {
     return '<div class="staff-box"><p style="font-size:13px;margin:0;">&#127874; Birthday coffee already claimed this year.</p></div>';
+  }
+  if (b.status === 'needStamp') {
+    return '<div class="staff-box verify"><p style="margin:0;">&#127874; <b>Birthday today, but no check on the digital card yet.</b> Add their check below and the voucher opens. Paper card checks do not count.</p></div>';
   }
   if (b.status !== 'available') {
     if (qs.get('birthday') !== '1') return '';
@@ -522,7 +528,7 @@ function renderStaffCheckIn(state, justAdded, birthdayDone) {
   if (stampBtn) stampBtn.onclick = async () => {
     msg.textContent = 'Adding…'; msg.className = 'msg';
     const res = await callApi({ action: 'addStamp', code: state.code, pin: pin() });
-    if (res.ok) { renderStaffCheckIn({ ...res, birthday: state.birthday }, true); }
+    if (res.ok) { renderStaffCheckIn({ birthday: state.birthday, ...res }, true); }
     else { msg.textContent = res.error; msg.className = 'msg error'; }
   };
   const redeemBtn = document.getElementById('redeemBtn');
@@ -542,7 +548,7 @@ function renderSignup() {
       <input id="custName" placeholder="Full name, as on their valid ID">
       <input id="custPhone" placeholder="Mobile number (09XXXXXXXXX)" inputmode="tel">
       <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px;">Check the number with the customer. It must be accurate: we text their rewards and Layover promos to it.</div>
-      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) — FREE coffee on their birthday, valid ID needed</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) — FREE birthday coffee: needs 1 check on the digital card and a valid ID</div>
       <input id="custBirthday" type="date">
       <input id="pin" type="password" inputmode="numeric" placeholder="Staff PIN">
       <button class="btn primary" id="createBtn">Create Card</button>
@@ -593,7 +599,7 @@ function renderSelfSignup() {
       <input id="custName" placeholder="Full name, as on your valid ID">
       <input id="custPhone" placeholder="Mobile number (09XXXXXXXXX)" inputmode="tel">
       <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px;">Enter your correct number. We text your rewards and Layover promos to it. You can ask us to stop anytime.</div>
-      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) - get a FREE coffee on your birthday, valid ID needed</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) - FREE birthday coffee once your card has 1 check, valid ID needed</div>
       <input id="custBirthday" type="date">
       <button class="btn primary" id="joinBtn">Create My Card</button>
       <div id="joinMsg" class="msg"></div>
