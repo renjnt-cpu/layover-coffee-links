@@ -121,6 +121,7 @@
   .id-notice { background: #fff6e0; border: 2px solid var(--gold); border-radius: 10px; padding: 10px 12px; margin-top: 10px; text-align: center; }
   .id-notice strong { display:block; font-size: 15px; letter-spacing: 0.6px; color: var(--ink); margin-bottom: 4px; }
   .id-notice span { font-size: 12px; line-height: 1.45; }
+  .num-notice { background: #eef2fd; border: 1px solid var(--blue); }
   .staff-box.verify { border: 2px solid var(--gold); }
   .verify dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 12px; font-size: 14px; }
   .verify dt { color: var(--muted); }
@@ -279,6 +280,11 @@ const ID_NOTICE = `
     <strong>VALID ID REQUIRED</strong>
     <span>Please present an original, valid ID showing your full name and birthdate when claiming your FREE birthday coffee. Your information must match your registered Digital Loyalty Card profile.</span>
   </div>`;
+const PHONE_NOTICE = `
+  <div class="id-notice num-notice">
+    <strong>CHECK YOUR MOBILE NUMBER</strong>
+    <span>Your contact number must be accurate so we can text you about your birthday coffee and Layover promos. Wrong or changed number? Tell our staff before you claim. You can ask us to stop promo texts anytime.</span>
+  </div>`;
 
 function todayText() {
   return new Date().toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'long', day: 'numeric', year: 'numeric' });
@@ -306,7 +312,7 @@ function birthdaySection(state) {
         <div class="meta">Voucher ${escapeHtml(b.voucherId)}<br>Valid today only, ${todayText()}</div>
         <img src="${qr}" alt="Birthday voucher QR">
         <div class="meta">Show this QR code to Layover staff</div>
-        ${ID_NOTICE}
+        ${ID_NOTICE}${PHONE_NOTICE}
         ${terms}
       </div>`;
   }
@@ -317,7 +323,7 @@ function birthdaySection(state) {
     <div class="bday">
       <h2>&#127874; Birthday Rewards</h2>
       <p>${line}</p>
-      ${ID_NOTICE}
+      ${ID_NOTICE}${PHONE_NOTICE}
       ${terms}
     </div>`;
 }
@@ -344,6 +350,7 @@ function birthdayStaffBox(state) {
         <dt>Voucher</dt><dd>${escapeHtml(b.voucherId)}</dd>
       </dl>
       <p>Ask for the customer's original, valid ID. The cardholder must be here in person. <b>No ID, or it does not match? Do not redeem.</b> The voucher stays available until midnight. Do not photograph the ID or write down its number.</p>
+      <p><b>Check their mobile number too.</b> Ask if it is still correct. If it changed, tell the owner so it can be updated.</p>
       <label class="check">
         <input type="checkbox" id="idCheck">
         <span>I confirm that I have verified the customer's valid ID and that the name and birthdate match their registered profile.</span>
@@ -533,7 +540,8 @@ function renderSignup() {
     <div class="staff-box">
       <h2>New Loyalty Card</h2>
       <input id="custName" placeholder="Full name, as on their valid ID">
-      <input id="custPhone" placeholder="Phone number" inputmode="tel">
+      <input id="custPhone" placeholder="Mobile number (09XXXXXXXXX)" inputmode="tel">
+      <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px;">Check the number with the customer. It must be accurate: we text their rewards and Layover promos to it.</div>
       <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) — FREE coffee on their birthday, valid ID needed</div>
       <input id="custBirthday" type="date">
       <input id="pin" type="password" inputmode="numeric" placeholder="Staff PIN">
@@ -583,7 +591,8 @@ function renderSelfSignup() {
       <h2>Join Layover Loyalty Stamp</h2>
       <p style="font-size:13px;color:var(--muted);margin-top:-6px;">Get your own digital stamp card - earn free drinks and treats as you go.</p>
       <input id="custName" placeholder="Full name, as on your valid ID">
-      <input id="custPhone" placeholder="Phone number" inputmode="tel">
+      <input id="custPhone" placeholder="Mobile number (09XXXXXXXXX)" inputmode="tel">
+      <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px;">Enter your correct number. We text your rewards and Layover promos to it. You can ask us to stop anytime.</div>
       <div style="font-size:11px;color:var(--muted);margin:-4px 0 6px;">Birthday (optional) - get a FREE coffee on your birthday, valid ID needed</div>
       <input id="custBirthday" type="date">
       <button class="btn primary" id="joinBtn">Create My Card</button>
